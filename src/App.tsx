@@ -1,8 +1,27 @@
-import { useEffect, useMemo, useRef, useState, type FormEvent } from 'react'
-import { ArrowDownWideNarrow, Binoculars, Bird, BookOpen, Camera, ChevronDown, Compass, Feather, Footprints, Leaf, MapPin, Plus, Search, ShieldCheck, Sprout, X } from 'lucide-react'
+import { lazy, Suspense, useEffect, useMemo, useRef, useState, type FormEvent } from 'react'
+import { ArrowDownWideNarrow, Binoculars, Bird, BookOpen, Camera, ChevronDown, Compass, Feather, Footprints, Leaf, ListChecks, Map as MapIcon, MapPin, Plus, Search, ShieldCheck, Sprout, X } from 'lucide-react'
 import { db, loadJournal, removeExamples, seedExamples } from './db'
 import { buildObservation, localDateTimeValue, MAX_PHOTOS, normalizeSearch, preparePhotos, selectObservations, totals, type Observation, type Photo, type SortOrder } from './model'
 import { findTaxa } from './species'
+
+const MapView = lazy(() => import('./MapView'))
+const ChecklistView = lazy(() => import('./ChecklistView'))
+const views = [
+  { id: 'journal', title: 'Journal', icon: BookOpen },
+  { id: 'map', title: 'Map', icon: MapIcon },
+  { id: 'lists', title: 'Checklists', icon: ListChecks },
+] as const
+type View = (typeof views)[number]['id']
+
+function readView(): View | undefined {
+  return views.find(item => `#${item.id}` === window.location.hash)?.id
+}
+
+function WorkspaceNav({ view, className }: { view: View; className: string }) {
+  return <nav className={className} aria-label="Workspace">
+    {views.map(({ id, title, icon: Icon }) => <a key={id} href={`#${id}`} aria-current={id === view ? 'page' : undefined}><Icon size={18} aria-hidden /> {title}</a>)}
+  </nav>
+}
 
 const shortDate = new Intl.DateTimeFormat(undefined, { month: 'short', day: 'numeric', year: 'numeric' })
 const timeFormat = new Intl.DateTimeFormat(undefined, { hour: 'numeric', minute: '2-digit' })
@@ -175,6 +194,7 @@ function ObservationEditor({ row, onClose, onChanged }: { row?: Observation; onC
 }
 
 export default function App() {
+  const [view, setView] = useState<View>(() => readView() ?? 'journal')
   const [rows, setRows] = useState<Observation[]>([])
   const [loading, setLoading] = useState(true)
   const [storageError, setStorageError] = useState('')
@@ -186,6 +206,15 @@ export default function App() {
   const [announce, setAnnounce] = useState('')
   const [loadedDemo, setLoadedDemo] = useState(false)
   const searchRef = useRef<HTMLInputElement>(null)
+  useEffect(() => {
+    const navigate = () => {
+      const next = readView()
+      if (next) setView(next)
+      else if (!window.location.hash) setView('journal')
+    }
+    window.addEventListener('hashchange', navigate)
+    return () => window.removeEventListener('hashchange', navigate)
+  }, [])
 
   async function refresh() { setRows(await loadJournal()); setStorageError('') }
   useEffect(() => {
@@ -215,16 +244,18 @@ export default function App() {
   const dateLabel = new Intl.DateTimeFormat(undefined, { month: 'long', year: 'numeric' }).format(new Date())
 
   return <div className="app-shell">
-    <a className="skip-link" href="#journal">Skip to journal</a>
+    <a className="skip-link" href="#main-content" onClick={event => { event.preventDefault(); document.getElementById('main-content')?.focus() }}>Skip to content</a>
     <aside className="sidebar" aria-label="TrailNote">
       <Brand />
-      <div className="sidebar-nav"><span className="eyebrow">WORKSPACE</span><a href="#journal" aria-current="page"><BookOpen size={18} aria-hidden /> Journal</a></div>
+      <div className="sidebar-nav"><span className="eyebrow">WORKSPACE</span><WorkspaceNav view={view} className="workspace-nav" /></div>
       <div className="sidebar-foot"><div className="side-note"><ShieldCheck size={20} aria-hidden /><span><strong>Yours by nature.</strong><small>Your journal lives on this device.</small></span></div><span className="side-version">TRAILNOTE · 01</span></div>
     </aside>
-    <main className="main" id="journal" tabIndex={-1}>
-      <div className="topbar"><div className="mobile-brand"><Brand /></div><p className="crumb"><Compass size={16} aria-hidden /> Field journal <span>/</span> {dateLabel}</p>
+    <main className="main" id="main-content" tabIndex={-1}>
+      <div className="topbar"><div className="mobile-brand"><Brand /></div><p className="crumb"><Compass size={16} aria-hidden /> {view === 'journal' ? 'Field journal' : view === 'map' ? 'Observation map' : 'Checklists'} <span>/</span> {dateLabel}</p>
         <button className="primary top-add" type="button" disabled={loading || !!storageError} onClick={() => setEditor({})}><Plus size={19} aria-hidden /> <span>New observation</span></button>
       </div>
+      <WorkspaceNav view={view} className="workspace-nav mobile-workspace" />
+      {view === 'journal' && <>
       <section className="hero" aria-labelledby="page-title">
         <FieldIllustration />
         <div className="hero-copy"><span className="eyebrow"><Sprout size={16} aria-hidden /> A FIELD JOURNAL FOR THE CURIOUS</span>
@@ -238,7 +269,7 @@ export default function App() {
       <section className="journal" aria-labelledby="journal-title">
         <div className="journal-heading"><div><span className="eyebrow">THE RECORD</span><h2 id="journal-title">Observations</h2></div><span className="journal-count">{loading ? 'Loading' : `${visible.length} ${visible.length === 1 ? 'entry' : 'entries'}`}</span></div>
         <div className="filters">
-          <label className="search-box"><Search size={18} aria-hidden /><span className="sr-only">Search observations</span><input ref={searchRef} type="search" placeholder="Search species, places, notes…" value={search} onChange={event => setSearch(event.target.value)} /></label>
+          <label className="search-box"><Search size={18} aria-hidden /><span className="sr-only">Search observations</span><input ref={searchRef} type="search" placeholder="Species, places, notes…" value={search} onChange={event => setSearch(event.target.value)} /></label>
           <label className="sort-box"><ArrowDownWideNarrow size={18} aria-hidden /><span className="sr-only">Sort observations</span><select value={sort} onChange={event => setSort(event.target.value as SortOrder)}><option value="newest">Newest first</option><option value="oldest">Oldest first</option><option value="species">Species A–Z</option></select></label>
         </div>
         {storageError && <p className="notice error" role="alert">{storageError}</p>}
@@ -252,6 +283,11 @@ export default function App() {
           {!search && !hasExamples && <button className="plain-button" disabled={sampleBusy || !!storageError} onClick={() => void samples()}>Try sample entries</button>}</div></div>}
         {hasExamples && <div className="sample-banner"><p><strong>Sample records are not counted in your journal stats.</strong> {loadedDemo ? 'These are fictional sightings.' : ''}</p><div><button className="plain-button" onClick={() => setShowSamples(!showSamples)}>{showSamples ? 'Hide samples' : 'Show samples'}</button> <button className="plain-button" disabled={sampleBusy} onClick={() => void samples(true)}>Remove samples</button></div></div>}
       </section>
+      </>}
+      <Suspense fallback={<p className="notice" role="status">Opening workspace…</p>}>
+        {view === 'map' && <MapView rows={personal} onObservation={(row) => setEditor({ row })} />}
+        {view === 'lists' && <ChecklistView observations={personal} />}
+      </Suspense>
       <footer className="main-footer"><span><ShieldCheck size={16} aria-hidden /> Stored on this device</span><span>{uniqueTouched ? `${uniqueTouched} species noticed so far` : 'Made for paying attention.'}</span></footer>
     </main>
     {editor && <ObservationEditor row={editor.row} onClose={() => setEditor(null)} onChanged={change => {

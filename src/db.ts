@@ -1,11 +1,14 @@
 import Dexie, { type EntityTable } from 'dexie'
 import type { Observation } from './model'
+import type { Checklist } from './checklists'
 
 export class TrailDatabase extends Dexie {
   observations!: EntityTable<Observation, 'id'>
+  checklists!: EntityTable<Checklist, 'id'>
   constructor(name = 'trailnote-journal') {
     super(name)
     this.version(1).stores({ observations: 'id,observedAt,species,demo' })
+    this.version(2).stores({ checklists: 'id,updatedAt' })
   }
 }
 
