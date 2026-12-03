@@ -154,7 +154,7 @@ export function DataView() {
           <span><strong>{selected.preview.duplicates}</strong> {countLabel(selected.preview.duplicates, 'duplicate')}</span>
           <span><strong>{selected.preview.issues.length}</strong> invalid {countLabel(selected.preview.issues.length, 'row')}</span>
         </div>
-        <p>Only valid new rows are added. Existing observations are never replaced. Rows with the same species, time, count, place and notes count as duplicates, regardless of coordinates.</p>
+        <p>Existing observations are never replaced. When species, time, count, place and notes match, rows with different coordinates are kept. A row with no coordinates is skipped if a matching observation already exists or is in this file.</p>
         {selected.preview.candidates.length > 0 && <ul className="tn-data-samples" aria-label="First rows to import">
           {selected.preview.candidates.slice(0,5).map(({ line, observation }) => <li key={line}><span><strong>{observation.species}</strong> {observation.place && <span>· {observation.place}</span>}</span><time dateTime={observation.observedAt}>{new Date(observation.observedAt).toLocaleDateString()}</time></li>)}
         </ul>}

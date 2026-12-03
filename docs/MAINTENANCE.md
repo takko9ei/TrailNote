@@ -37,6 +37,14 @@ Verified a clean install and the complete local test sequence on Node 22.12.0 wi
 
 The production editor now asks the browser for a native leave warning only while an observation is dirty. A failed or pending save keeps the protection; a committed save, explicit discard or successful deletion removes it with the editor. No draft is written to disk and the saved-data format did not change. Browser prompt wording is not customizable, and an OS force-close or process kill on mobile can still bypass it.
 
-The added Chromium regression fails against the previous production build because no dialog appears. Against the repair it verifies that dismissing the native prompt keeps the species and notes, accepting it allows reload, and a pristine or successfully saved editor does not prompt. Cloud lint, 50 unit tests, production build, Chromium smoke and offline checks, and the independent two-tab stale-edit regression passed.
+The added Chromium regression fails against the previous production build because no dialog appears. Against the repair it verifies that dismissing the native prompt keeps the species and notes, accepting it allows reload, and a pristine or successfully saved editor does not prompt. Cloud lint, 50 unit tests, production build, Chromium smoke and offline checks, and the independent two-tab stale-edit regression passed. [Hosted CI passed](https://github.com/takko9ei/TrailNote/actions/runs/47146653045). Firefox also passed a local run with the native-prompt assertions enabled.
 
 **Next round:** verify this commit's hosted CI; inspect another data-safety or narrow-screen issue only if it can be reproduced. Prioritize the backup/CSV and field editing paths over cosmetic changes.
+
+### Round 4: keep distinct CSV locations (Dec 4, 02:00 JST)
+
+Reproduced in Data at 390 px: a CSV with two observations differing only in the supplied coordinates reported one new record and one duplicate. The preview and append transaction now apply the same rules: exact pairs still deduplicate, distinct pairs survive, and a matching row without coordinates does not duplicate a stored or same-file precise row. If only a coordinate-free row is already stored, a precise import may add a separate observation rather than editing or discarding either. Full JSON remains the lossless backup. No stored rows, schema, or file format were changed.
+
+Both new tests failed on the previous code and passed with the fix. They cover mixed row order, redacted re-import, and rechecking against newly stored points before writing. Lint, all 52 unit tests, production build, Chromium smoke (both rows appear in the journal before restore), and offline acceptance passed.
+
+**Next round:** verify hosted CI and address a keyboard accessibility defect reproduced on the production editor at 320 px. With six species suggestions, Arrow Up wraps to the last choice but leaves it 67 px below the visible list while the input stays focused. Keep the active item visible inside the menu without jumping the editor or changing keyboard focus.

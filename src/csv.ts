@@ -89,10 +89,36 @@ function decodeRows(raw: string): ParsedRow[] {
   return rows
 }
 
-/** Coordinates are deliberately absent: importing a redacted export must not append
- * duplicates just because the existing record includes omitted coordinates. */
+/** Non-coordinate identity shared by precise and privacy-redacted rows. */
 export function csvFingerprint(row: Observation): string {
   return JSON.stringify([normalizeSearch(row.species), row.observedAt, row.count, normalizeSearch(row.place), row.notes])
+}
+function selectNewCsvEntries<T extends { observation: Observation }>(incoming: readonly T[], existing: readonly Observation[]): T[] {
+  const base = new Set<string>()
+  const precise = new Map<string, Set<string>>()
+  const coordinateKey = ({ lat, lng }: NonNullable<Observation['coordinates']>) => JSON.stringify([lat, lng])
+  function remember(key: string, coordinates?: Observation['coordinates']) {
+    base.add(key)
+    if (!coordinates) return
+    let pairs = precise.get(key)
+    if (!pairs) precise.set(key, pairs = new Set())
+    pairs.add(coordinateKey(coordinates))
+  }
+  for (const row of existing) if (!row.demo) remember(csvFingerprint(row), row.coordinates)
+  const staged = incoming.map(item => ({ item, key: csvFingerprint(item.observation) }))
+  // Favor valid explicit rows within the input regardless of file order.
+  const incomingPrecise = new Set(staged.flatMap(({ item, key }) => item.observation.coordinates ? [key] : []))
+  const accepted: T[] = []
+  for (const { item, key } of staged) {
+    const { coordinates } = item.observation
+    const duplicate = coordinates
+      ? precise.get(key)?.has(coordinateKey(coordinates))
+      : base.has(key) || incomingPrecise.has(key)
+    if (duplicate) continue
+    remember(key, coordinates)
+    accepted.push(item)
+  }
+  return accepted
 }
 function parseCoordinate(value: string, label: string): number {
   if (!/^[+\-]?(?:\d+(?:\.\d*)?|\.\d+)(?:e[+\-]?\d+)?$/i.test(value)) throw new Error(`Use a decimal number for ${label}.`)
@@ -106,7 +132,7 @@ export function previewCsv(raw: string, existing: readonly Observation[] = []): 
   if (!labels?.includes('species') || !labels.includes('observed_at') || new Set(labels).size !== labels.length ||
       labels.some(label => !CSV_COLUMNS.includes(label))) throw new Error('Use a TrailNote CSV header with unique columns including species and observed_at.')
   const index = new Map(labels.map((label, n) => [label, n]))
-  const known = new Set(existing.filter(row => !row.demo).map(csvFingerprint))
+  const valid: CsvPreview['candidates'] = []
   const result: CsvPreview = { candidates: [], issues: [], rows: rows.length, duplicates: 0 }
   for (const row of rows) {
     const val = (column: Column) => row.values[index.get(column) ?? -1] ?? ''
@@ -122,14 +148,13 @@ export function previewCsv(raw: string, existing: readonly Observation[] = []): 
         updatedAt: new Date().toISOString(),
         coordinates: lat && lng ? { lat: parseCoordinate(lat, 'latitude'), lng: parseCoordinate(lng, 'longitude') } : undefined,
       }), photos: [] }
-      const key = csvFingerprint(observation)
-      if (known.has(key)) { result.duplicates++; continue }
-      known.add(key)
-      result.candidates.push({ line: row.line, observation })
+      valid.push({ line: row.line, observation })
     } catch (cause) {
       result.issues.push({ line: row.line, message: cause instanceof Error ? cause.message : 'Invalid observation.' })
     }
   }
+  result.candidates = selectNewCsvEntries(valid, existing)
+  result.duplicates = valid.length - result.candidates.length
   return result
 }
 export async function readCsvFile(file: File, database: TrailDatabase = db): Promise<CsvPreview> {
@@ -144,12 +169,7 @@ export async function readCsvFile(file: File, database: TrailDatabase = db): Pro
 /** Append a validated preview. Recheck uniqueness inside the write transaction. */
 export async function appendCsv(preview: CsvPreview, database: TrailDatabase = db): Promise<{ added: number; skipped: number }> {
   return database.transaction('rw', database.observations, async () => {
-    const known = new Set((await database.observations.toArray()).filter(row => !row.demo).map(csvFingerprint))
-    const records: Observation[] = []
-    for (const { observation } of preview.candidates) {
-      const key = csvFingerprint(observation)
-      if (!known.has(key)) { known.add(key); records.push(observation) }
-    }
+    const records = selectNewCsvEntries(preview.candidates, await database.observations.toArray()).map(({ observation }) => observation)
     await database.observations.bulkAdd(records)
     return { added: records.length, skipped: preview.candidates.length - records.length }
   })

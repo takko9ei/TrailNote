@@ -70,6 +70,33 @@ describe('TrailNote CSV', () => {
     expect((await db.observations.get(fixture.id))?.coordinates).toEqual(fixture.coordinates)
   })
 
+  it('retains distinct explicit points and prefers them to an otherwise matching blank row, in either order', () => {
+    const blank = { ...fixture, coordinates: undefined }
+    const second = { ...fixture, coordinates: { lat: 0, lng: -139.7 } }
+    for (const observations of [[blank, fixture, second, fixture], [fixture, second, blank, fixture]]) {
+      const preview = previewCsv(createCsv(observations, true))
+      expect(preview.issues).toEqual([])
+      expect(preview.duplicates).toBe(2)
+      expect(preview.candidates.map(({ observation }) => observation.coordinates)).toEqual([fixture.coordinates, second.coordinates])
+    }
+    expect(previewCsv(createCsv([fixture]), [second]).duplicates).toBe(1)
+    expect(previewCsv(createCsv([fixture], true), [blank]).candidates).toHaveLength(1)
+  })
+
+  it('does not suppress a different precise point even if a matching point is written after preview', async () => {
+    const db = createDb()
+    const other = { ...fixture, coordinates: { lat: 0.125, lng: -139.69 } }
+    const preview = previewCsv(createCsv([fixture, other], true))
+    expect(preview.candidates).toHaveLength(2)
+    await db.observations.add(fixture)
+    expect(await appendCsv(preview, db)).toEqual({ added: 1, skipped: 1 })
+    expect(await appendCsv(preview, db)).toEqual({ added: 0, skipped: 2 })
+    const kept = await db.observations.toArray()
+    expect(kept).toHaveLength(2)
+    expect(kept.map(row => row.coordinates)).toEqual(expect.arrayContaining([fixture.coordinates, other.coordinates]))
+    expect(await db.observations.get(fixture.id)).toEqual(fixture)
+  })
+
   it('rejects invalid UTF-8, CSV structure, suspicious file type and oversize inputs', async () => {
     const db = createDb()
     expect(() => previewCsv('species,observed_at\n"unfinished')).toThrow(/Unclosed/)

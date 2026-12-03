@@ -141,10 +141,14 @@ const origin='http://localhost:4173';
  const backupPath=await backup.path();
  assert.ok(backupPath);
  await page.getByLabel('Open CSV').setInputFiles({name:'more-sightings.csv',mimeType:'text/csv',
-  buffer:Buffer.from('species,observed_at,count,place,latitude,longitude,notes\nBarn Swallow,2026-07-01T06:00:00Z,3,Test River,,,CSV test\nBad row,not a date,1,,,,\n')});
+  buffer:Buffer.from('species,observed_at,count,place,latitude,longitude,notes\nBarn Swallow,2026-07-01T06:00:00Z,3,Test River,35.70,139.70,CSV test\nBarn Swallow,2026-07-01T06:00:00Z,3,Test River,35.71,139.71,CSV test\nBad row,not a date,1,,,,\n')});
  await page.getByRole('heading',{name:'Review CSV import'}).waitFor();
- await page.getByRole('button',{name:'Import 1 new row'}).click();
- await page.getByText(/Imported 1 new observation/).waitFor();
+ await page.getByRole('button',{name:'Import 2 new rows'}).click();
+ await page.getByText(/Imported 2 new observations\. Skipped 0 duplicates and 1 invalid row/).waitFor();
+ await nav.getByRole('link',{name:'Journal',exact:true}).click();
+ await page.getByRole('button',{name:'Barn Swallow',exact:true}).first().waitFor();
+ assert.equal(await page.getByRole('button',{name:'Barn Swallow',exact:true}).count(),2);
+ await nav.getByRole('link',{name:'Data',exact:true}).click();
  await page.getByLabel('Open backup').setInputFiles({name:'trailnote-smoke.json',mimeType:'application/json',buffer:fs.readFileSync(backupPath)});
  await page.getByRole('heading',{name:'Review backup restore'}).waitFor();
  const restore=page.getByRole('button',{name:'Replace with this backup'});
