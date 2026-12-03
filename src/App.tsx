@@ -5,6 +5,7 @@ import { buildObservation, localDateTimeValue, MAX_PHOTOS, preparePhotos, select
 import { findTaxa } from './species'
 import { canonicalStatsSpecies } from './stats'
 import { captureDevicePosition, recentPlaceNames } from './fieldCapture'
+import PhotoPreview from './PhotoPreview'
 
 const MapView = lazy(() => import('./MapView'))
 const ChecklistView = lazy(() => import('./ChecklistView'))
@@ -49,18 +50,6 @@ function OfflineStatus() {
 const shortDate = new Intl.DateTimeFormat(undefined, { month: 'short', day: 'numeric', year: 'numeric' })
 const timeFormat = new Intl.DateTimeFormat(undefined, { hour: 'numeric', minute: '2-digit' })
 
-function PhotoView({ photo, alt }: { photo: Photo; alt: string }) {
-  const ref = useRef<HTMLImageElement>(null)
-  useEffect(() => {
-    const element = ref.current
-    if (!element) return
-    const url = URL.createObjectURL(photo.blob)
-    element.src = url
-    return () => URL.revokeObjectURL(url)
-  }, [photo])
-  return <img ref={ref} alt={alt} loading="lazy" />
-}
-
 function Brand() {
   return <div className="brand"><span className="brand-mark"><Bird size={23} aria-hidden /></span><span>TrailNote<small>FIELD JOURNAL</small></span></div>
 }
@@ -96,7 +85,7 @@ const JOURNAL_PAGE_SIZE = 24
 function ObservationCard({ row, onEdit }: { row: Observation; onEdit: (trigger: HTMLButtonElement) => void }) {
   const date = new Date(row.observedAt)
   return <article className="observation-card">
-    <div className="observation-avatar">{row.photos[0] ? <PhotoView photo={row.photos[0]} alt="" /> : <Bird aria-hidden size={24} />}</div>
+    <div className="observation-avatar">{row.photos[0] ? <PhotoPreview key={row.photos[0].id} photo={row.photos[0]} /> : <Bird aria-hidden size={24} />}</div>
     <div className="observation-desc">
       <div className="observation-title"><h3><button type="button" className="row-title" onClick={event => onEdit(event.currentTarget)}>{row.species}</button></h3>{row.demo && <span className="sample-chip">Sample</span>}</div>
       <div className="observation-meta">
@@ -287,7 +276,7 @@ function ObservationEditor({ row, recentPlaces, onClose, onChanged }: { row?: Ob
               catch (cause) { setError(cause instanceof Error ? cause.message : 'Could not add photos.') }
               event.target.value = ''
             }} /></label>
-          {photos.length > 0 && <div className="photo-tray">{photos.map(photo => <div className="photo-tile" key={photo.id}><PhotoView photo={photo} alt={photo.name}/><button type="button" className="icon-button" aria-label={`Remove ${photo.name}`} onClick={() => { setPhotos(existing => existing.filter(item => item.id !== photo.id)); setDirty(true) }}><X size={13} aria-hidden /></button></div>)}</div>}
+          {photos.length > 0 && <div className="photo-tray">{photos.map(photo => <div className="photo-tile" key={photo.id}><PhotoPreview photo={photo} /><button type="button" className="icon-button" aria-label={`Remove ${photo.name}`} onClick={() => { setPhotos(existing => existing.filter(item => item.id !== photo.id)); setDirty(true) }}><X size={13} aria-hidden /></button></div>)}</div>}
         </div>
       </fieldset>
       {error && !confirmation && <p role="alert" tabIndex={-1} ref={errorText} className="notice error">{error}</p>}

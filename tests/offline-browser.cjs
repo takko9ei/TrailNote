@@ -104,10 +104,21 @@ async function run() {
     await page.getByLabel('Latitude').fill('0')
     await page.getByLabel('Longitude').fill('0')
     await page.locator('input[type=file]').setInputFiles({
-      name: 'offline.png', mimeType: 'image/png', buffer: Buffer.from('iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAQAAAC1HAwCAAAAC0lEQVR42mP8/x8AAwMCAO+W3uoAAAAASUVORK5CYII=', 'base64'),
+      name: 'offline.png', mimeType: 'image/png', buffer: Buffer.from('iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAIAAACQd1PeAAAADElEQVR4nGOwzQsFAAHsAQEMctWhAAAAAElFTkSuQmCC', 'base64'),
     })
     await page.getByRole('button', { name: 'Save observation' }).click()
     await page.getByRole('button', { name: 'Offline test heron' }).waitFor()
+    await page.getByRole('button', { name: 'Preview photo: offline.png' }).click()
+    const photoPreview = page.getByRole('dialog', { name: 'Photo preview' })
+    await photoPreview.waitFor()
+    await page.waitForFunction(() => document.querySelector('dialog.photo-preview[open] img')?.naturalWidth === 1)
+    const [originalPhoto] = await Promise.all([
+      page.waitForEvent('download'), photoPreview.getByRole('link', { name: 'Download original' }).click(),
+    ])
+    assert.equal(originalPhoto.suggestedFilename(), 'offline.png')
+    assert.equal(fs.readFileSync(await originalPhoto.path()).toString('base64'), 'iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAIAAACQd1PeAAAADElEQVR4nGOwzQsFAAHsAQEMctWhAAAAAElFTkSuQmCC')
+    await photoPreview.getByRole('button', { name: 'Close photo preview' }).click()
+    await photoPreview.waitFor({ state: 'hidden' })
     const nav = page.getByRole('navigation', { name: 'Workspace' })
     await nav.getByRole('link', { name: 'Map', exact: true }).click()
     await page.getByRole('heading', { name: 'Places you noticed.' }).waitFor()

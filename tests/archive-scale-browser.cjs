@@ -255,7 +255,7 @@ async function run() {
       await pager.getByText('Showing 25–25 of 25', { exact: true }).waitFor()
       const card = edge.locator('.observation-list article')
       assert.equal(await card.count(), 1)
-      const edit = card.getByRole('button')
+      const edit = card.locator('h3').getByRole('button')
       await edit.click()
       await edge.getByRole('button', { name: 'Close editor' }).click()
       await edge.waitForFunction(() => document.activeElement === document.querySelector('.observation-list .row-title'))

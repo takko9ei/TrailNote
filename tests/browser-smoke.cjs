@@ -60,7 +60,7 @@ const origin='http://localhost:4173';
  assert.equal(await species.inputValue(),'Common Kingfisher');
  await page.getByLabel('Place',{exact:true}).fill('Test River');
  await page.getByLabel('Field notes').fill('Blue flash near a willow.');
- await page.locator('input[type=file]').setInputFiles({name:'river.png',mimeType:'image/png',buffer:Buffer.from('iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAQAAAC1HAwCAAAAC0lEQVR42mP8/x8AAwMCAO+W3uoAAAAASUVORK5CYII=','base64')});
+ await page.locator('input[type=file]').setInputFiles({name:'river.png',mimeType:'image/png',buffer:Buffer.from('iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAIAAACQd1PeAAAADElEQVR4nGOwzQsFAAHsAQEMctWhAAAAAElFTkSuQmCC','base64')});
  await page.getByRole('button',{name:'Save observation'}).click();
  await page.getByRole('button',{name:'Common Kingfisher'}).waitFor();
  await page.reload();
