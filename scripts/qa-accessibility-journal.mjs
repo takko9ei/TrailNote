@@ -119,7 +119,9 @@ async function keyboardProfile(width) {
     await enter(page, button(edit,'Delete'), 'reopen delete confirmation')
     await enter(page, button(deletion,'Delete observation'), 'confirm delete')
     await edit.waitFor({state:'hidden'})
-    await tabTo(page, add, 'add button after focused record disappears', 1)
+    // The editor restores focus on the next animation frame after unmount.
+    await page.waitForFunction(() => document.activeElement === document.querySelector('button.top-add'))
+    await exactlyFocused(add)
     assert.equal(await saved.count(), 0)
     for (const name of ['Map', 'Checklists', 'Stats', 'Data', 'Journal']) {
       const tab = page.getByRole('navigation', {name:'Workspace'}).getByRole('link', {name, exact:true})

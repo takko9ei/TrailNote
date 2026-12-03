@@ -27,6 +27,8 @@ The bundled starter catalog includes 149 taxa, with 141 birds and a focus on Jap
 
 Recent places reuse names from personal records, never their coordinates. To add your current position, open **Coordinates** and choose **Use device location** on HTTPS or localhost. TrailNote uses a one-time browser request to fill the fields; the app does not send your coordinates to a server or look up a place name. You can enter coordinates manually, clear them, or leave them blank.
 
+Long journals show 24 observations per page; search and sorting still use the entire journal. The map displays 12 entries at a time in each sighting list without hiding pins from the map.
+
 ## Use TrailNote offline
 
 Open the production build once while online and wait for **Ready to use offline** in the footer. Offline reloads, photo writing, maps, checklists, stats and data downloads can then work on that same origin. Use HTTPS or localhost; `npm run dev` intentionally does not register an offline worker. Keep the published files together and do not delete an older deployment's hashed assets while an update is in progress. An update waits for all TrailNote tabs to close rather than reloading a form with unsaved changes. Site data and cached app files are still subject to browser storage limits.

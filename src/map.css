@@ -206,3 +206,34 @@
   .map-zoom { top: 7px; right: 7px; }
   .map-mode { top: 7px; left: 7px; }
 }
+
+.map-pages {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  flex-wrap: wrap;
+  gap: 4px 8px;
+  margin-top: 8px;
+}
+.map-pages p {
+  margin: 0;
+  font-size: 12px;
+  font-variant-numeric: tabular-nums;
+  color: var(--muted, #55695e);
+}
+.map-pages button {
+  min-height: 44px;
+  padding: 5px 8px;
+  border: 1px solid var(--border, #dce2d7);
+  border-radius: 7px;
+  background: var(--paper, #fafbf7);
+  color: #315743;
+  font: inherit;
+  font-size: 12px;
+  cursor: pointer;
+}
+.map-pages button[aria-disabled="true"] {
+  background: transparent;
+  color: var(--muted, #55695e);
+  cursor: default;
+}

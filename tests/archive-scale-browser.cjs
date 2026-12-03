@@ -100,7 +100,7 @@ async function run() {
   const photos = expected.observations.flatMap(row => row.photos.map(p => Buffer.from(p.base64, 'base64')))
   assert.equal(photos.length, 48)
   assert.equal(new Set(photos.map(p => createHash('sha256').update(p).digest('hex'))).size, 36)
-  const renderedArticles = [], errors = [], external = []
+  const renderedArticles = [], renderedMapRows = [], errors = [], external = []
   await new Promise((resolve, reject) => server.once('error', reject).listen(0, '127.0.0.1', resolve))
   const origin = 'http://127.0.0.1:' + server.address().port
   let browser
@@ -111,7 +111,11 @@ async function run() {
     })
     let input = original
     for (const label of ['first', 'second']) {
-      const context = await browser.newContext({ viewport: { width: 1440, height: 940 }, acceptDownloads: true, timezoneId: 'Asia/Tokyo' })
+      const mobile = label === 'second'
+      const context = await browser.newContext({
+        viewport: mobile ? { width: 390, height: 844 } : { width: 1440, height: 940 },
+        isMobile: mobile, hasTouch: mobile, acceptDownloads: true, timezoneId: 'Asia/Tokyo',
+      })
       context.on('request', request => {
         const url = request.url()
         if (/^https?:/.test(url) && new URL(url).origin !== origin) external.push(url)
@@ -139,22 +143,66 @@ async function run() {
           await nav(page, 'Journal')
           await journalCount(page, count)
           assert.match(await page.getByRole('region', { name: 'Personal journal at a glance' }).innerText(), /1536\s+Observations/)
-          renderedArticles.push(await page.getByRole('article').count())
+          const cards = page.locator('.observation-list article')
+          renderedArticles.push(await cards.count())
+          assert.equal(renderedArticles.at(-1), 24)
+          const pager = page.getByRole('navigation', { name: 'Observation pages' })
+          const previous = pager.getByRole('button', { name: 'Previous', exact: true })
+          const next = pager.getByRole('button', { name: 'Next', exact: true })
+          await pager.getByText('Showing 1–24 of 1536', { exact: true }).waitFor()
+          assert.equal(await previous.isEnabled(), false)
+          const firstCard = await cards.first().innerText()
+          await next.focus()
+          await next.press('Enter')
+          await pager.getByText('Showing 25–48 of 1536', { exact: true }).waitFor()
+          assert.equal(await cards.count(), 24)
+          assert.notEqual(await cards.first().innerText(), firstCard)
+          await previous.click()
+          assert.equal(await cards.first().innerText(), firstCard)
+          await next.click()
+          await page.getByLabel('Sort observations').selectOption('oldest')
+          await pager.getByText('Showing 1–24 of 1536', { exact: true }).waitFor()
+          await page.getByLabel('Sort observations').selectOption('newest')
+          await next.click()
+          assert.ok(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth), 'journal must fit its viewport')
         })
         await timed(label + 'Search', async () => {
           await page.getByRole('searchbox').fill('芦原🦉')
           await journalCount(page, 1)
           await page.getByText('Unique archive anchor 芦原🦉', { exact: true }).waitFor()
+          assert.equal(await page.getByRole('navigation', { name: 'Observation pages' }).count(), 0)
           await page.waitForFunction(() => document.querySelector('article img')?.naturalWidth === 192)
           await page.getByRole('searchbox').fill('')
           await journalCount(page, count)
+          await page.getByRole('navigation', { name: 'Observation pages' }).getByText('Showing 1–24 of 1536', { exact: true }).waitFor()
+        })
+        await timed(label + 'Map', async () => {
+          await nav(page, 'Map')
+          await page.locator('.map-tally').filter({ hasText: /384\s+sightings pinned/ }).waitFor()
+          const missing = page.getByText('1152 sightings without coordinates', { exact: true })
+          await missing.waitFor()
+          const panel = page.getByRole('complementary', { name: 'Map sighting list' })
+          const pinned = panel.getByRole('list', { name: 'Pinned sightings', exact: true })
+          const pinnedPager = panel.getByRole('group', { name: 'Pinned sightings pages' })
+          const pinnedNext = pinnedPager.getByRole('button', { name: 'Next page' })
+          assert.equal(await pinned.getByRole('listitem').count(), 12)
+          const firstPinned = await pinned.getByRole('listitem').first().innerText()
+          await pinnedNext.click()
+          await pinnedPager.getByText('Showing 13–24 of 384', { exact: true }).waitFor()
+          assert.notEqual(await pinned.getByRole('listitem').first().innerText(), firstPinned)
+          await page.getByRole('button', { name: 'Fit all sightings' }).click()
+          await pinnedPager.getByText('Showing 1–12 of 384', { exact: true }).waitFor()
+          await missing.click()
+          const absent = panel.getByRole('list', { name: 'Sightings without coordinates', exact: true })
+          const missingPager = panel.getByRole('group', { name: 'Sightings without coordinates pages' })
+          await missingPager.getByRole('button', { name: 'Next page' }).click()
+          await missingPager.getByText('Showing 13–24 of 1152', { exact: true }).waitFor()
+          assert.equal(await absent.getByRole('listitem').count(), 12)
+          renderedMapRows.push(await panel.locator('.map-place').count())
+          assert.equal(renderedMapRows.at(-1), 24)
+          assert.ok(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth), 'map must fit its viewport')
         })
         if (label === 'first') {
-          await timed('map', async () => {
-            await nav(page, 'Map')
-            await page.locator('.map-tally').filter({ hasText: /384\s+sightings pinned/ }).waitFor()
-            await page.getByText('1152 sightings without coordinates', { exact: true }).waitFor()
-          })
           await timed('stats', async () => {
             await nav(page, 'Stats')
             const sightings = page.getByRole('article').filter({ has: page.getByRole('heading', { name: 'Sightings', exact: true }) })
@@ -174,6 +222,10 @@ async function run() {
             assert.equal(await archived.isDisabled(), true)
           })
         }
+        if (mobile) {
+          await page.setViewportSize({ width: 320, height: 780 })
+          assert.ok(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth), 'expanded map must also fit at 320px')
+        }
         await nav(page, 'Data')
         input = await timed(label + 'Export', async () => {
           const [download] = await Promise.all([
@@ -186,12 +238,46 @@ async function run() {
         verifyArchive(input, expected)
       } finally { await context.close() }
     }
+    const edge = await browser.newPage({ viewport: { width: 320, height: 780 } })
+    try {
+      edge.on('pageerror', error => errors.push(error.message))
+      await edge.goto(origin)
+      await edge.getByRole('heading', { name: /Every journal starts/ }).waitFor()
+      await nav(edge, 'Data')
+      const small = Buffer.from(JSON.stringify({ ...expected, observations: expected.observations.slice(0, 25) }))
+      await edge.getByLabel('Open backup').setInputFiles({ name: 'edge.json', mimeType: 'application/json', buffer: small })
+      await edge.getByRole('checkbox', { name: /I understand that restore replaces/ }).check()
+      await edge.getByRole('button', { name: 'Replace with this backup' }).click()
+      await edge.getByText('Restored 25 observations and 8 checklists.', { exact: true }).waitFor()
+      await nav(edge, 'Journal')
+      const pager = edge.getByRole('navigation', { name: 'Observation pages' })
+      await pager.getByRole('button', { name: 'Next', exact: true }).click()
+      await pager.getByText('Showing 25–25 of 25', { exact: true }).waitFor()
+      const card = edge.locator('.observation-list article')
+      assert.equal(await card.count(), 1)
+      const edit = card.getByRole('button')
+      await edit.click()
+      await edge.getByRole('button', { name: 'Close editor' }).click()
+      await edge.waitForFunction(() => document.activeElement === document.querySelector('.observation-list .row-title'))
+      await edit.click()
+      await edge.getByRole('button', { name: 'Delete', exact: true }).click()
+      await edge.getByRole('button', { name: 'Delete observation', exact: true }).click()
+      await journalCount(edge, 24)
+      assert.equal(await pager.count(), 0)
+      const add = edge.getByRole('button', { name: 'New observation', exact: true })
+      await add.click()
+      await edge.getByRole('combobox', { name: 'Species' }).fill('New fixture after page clamp')
+      await edge.getByRole('button', { name: 'Save observation' }).click()
+      await journalCount(edge, 25)
+      await pager.getByText('Showing 1–24 of 25', { exact: true }).waitFor()
+      assert.ok(await edge.evaluate(() => document.documentElement.scrollWidth <= innerWidth), 'journal pager must fit at 320px')
+    } finally { await edge.close() }
     assert.deepEqual(errors, [])
     assert.deepEqual(external, [])
     console.log(JSON.stringify({
       engine: 'chromium', observations: count, years: 6, checklists: 8, photos: photos.length, distinctPhotos: 36,
       photoBytes: photos.reduce((sum, bytes) => sum + bytes.length, 0), backupBytes: original.length,
-      renderedArticles, elapsedMs,
+      viewports: [1440, 390], renderedArticles, renderedMapRows, elapsedMs,
     }, null, 2))
   } finally {
     try { await browser?.close() }

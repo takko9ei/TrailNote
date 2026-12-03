@@ -1,5 +1,5 @@
 import { lazy, Suspense, useEffect, useMemo, useRef, useState, type FormEvent } from 'react'
-import { Archive, ArrowDownWideNarrow, Binoculars, Bird, BookOpen, Camera, ChartNoAxesColumnIncreasing, ChevronDown, Compass, Crosshair, Feather, Footprints, Leaf, ListChecks, Map as MapIcon, MapPin, Plus, Search, ShieldCheck, Sprout, X } from 'lucide-react'
+import { Archive, ArrowDownWideNarrow, Binoculars, Bird, BookOpen, Camera, ChartNoAxesColumnIncreasing, ChevronDown, ChevronLeft, ChevronRight, Compass, Crosshair, Feather, Footprints, Leaf, ListChecks, Map as MapIcon, MapPin, Plus, Search, ShieldCheck, Sprout, X } from 'lucide-react'
 import { db, loadJournal, removeExamples, seedExamples } from './db'
 import { buildObservation, localDateTimeValue, MAX_PHOTOS, preparePhotos, selectObservations, totals, type Observation, type Photo, type SortOrder } from './model'
 import { findTaxa } from './species'
@@ -91,12 +91,14 @@ function FieldIllustration() {
   </svg>
 }
 
-function ObservationCard({ row, onEdit }: { row: Observation; onEdit: () => void }) {
+const JOURNAL_PAGE_SIZE = 24
+
+function ObservationCard({ row, onEdit }: { row: Observation; onEdit: (trigger: HTMLButtonElement) => void }) {
   const date = new Date(row.observedAt)
   return <article className="observation-card">
     <div className="observation-avatar">{row.photos[0] ? <PhotoView photo={row.photos[0]} alt="" /> : <Bird aria-hidden size={24} />}</div>
     <div className="observation-desc">
-      <div className="observation-title"><h3><button className="row-title" onClick={onEdit}>{row.species}</button></h3>{row.demo && <span className="sample-chip">Sample</span>}</div>
+      <div className="observation-title"><h3><button type="button" className="row-title" onClick={event => onEdit(event.currentTarget)}>{row.species}</button></h3>{row.demo && <span className="sample-chip">Sample</span>}</div>
       <div className="observation-meta">
         <span>{shortDate.format(date)} <span className="meta-dot">·</span> {timeFormat.format(date)}</span>
         {row.place && <span><MapPin size={14} aria-hidden />{row.place}</span>}
@@ -316,6 +318,7 @@ export default function App() {
   const [editor, setEditor] = useState<{ row?: Observation } | null>(null)
   const [search, setSearch] = useState('')
   const [sort, setSort] = useState<SortOrder>('newest')
+  const [journalPage, setJournalPage] = useState(0)
   const [showSamples, setShowSamples] = useState(true)
   const [sampleBusy, setSampleBusy] = useState(false)
   const [announce, setAnnounce] = useState('')
@@ -323,8 +326,8 @@ export default function App() {
   const searchRef = useRef<HTMLInputElement>(null)
   const topAddRef = useRef<HTMLButtonElement>(null)
   const editorTrigger = useRef<HTMLElement | null>(null)
-  function openEditor(row?: Observation) {
-    editorTrigger.current = document.activeElement instanceof HTMLElement ? document.activeElement : null
+  function openEditor(row?: Observation, trigger?: HTMLElement) {
+    editorTrigger.current = trigger ?? (document.activeElement instanceof HTMLElement ? document.activeElement : null)
     setEditor({ row })
   }
   function closeEditor() {
@@ -380,7 +383,13 @@ export default function App() {
   const recentPlaces = useMemo(() => recentPlaceNames(rows), [rows])
   const metrics = useMemo(() => totals(personal, value => canonicalStatsSpecies(value).key), [personal])
   const hasExamples = rows.some(row => row.demo)
-  const visible = selectObservations(showSamples ? rows : personal, search, sort)
+  const visible = useMemo(() => selectObservations(showSamples ? rows : personal, search, sort), [showSamples, rows, personal, search, sort])
+  const lastPage = Math.max(0, Math.ceil(visible.length / JOURNAL_PAGE_SIZE) - 1)
+  // Clamp after deletion or restore; adding a record must not resurrect an old page.
+  const currentPage = Math.min(journalPage, lastPage)
+  if (journalPage !== currentPage) setJournalPage(currentPage)
+  const pageStart = currentPage * JOURNAL_PAGE_SIZE
+  const pageEnd = Math.min(visible.length, pageStart + JOURNAL_PAGE_SIZE)
   const uniqueTouched = metrics.species
   const dateLabel = new Intl.DateTimeFormat(undefined, { month: 'long', year: 'numeric' }).format(new Date())
 
@@ -414,19 +423,28 @@ export default function App() {
       <section className="journal" aria-labelledby="journal-title">
         <div className="journal-heading"><div><span className="eyebrow">THE RECORD</span><h2 id="journal-title">Observations</h2></div><span className="journal-count">{loading ? 'Loading' : `${visible.length} ${visible.length === 1 ? 'entry' : 'entries'}`}</span></div>
         <div className="filters">
-          <label className="search-box"><Search size={18} aria-hidden /><span className="sr-only">Search observations</span><input ref={searchRef} type="search" placeholder="Species, places, notes…" value={search} onChange={event => setSearch(event.target.value)} /></label>
-          <label className="sort-box"><ArrowDownWideNarrow size={18} aria-hidden /><span className="sr-only">Sort observations</span><select value={sort} onChange={event => setSort(event.target.value as SortOrder)}><option value="newest">Newest first</option><option value="oldest">Oldest first</option><option value="species">Species A–Z</option></select></label>
+          <label className="search-box"><Search size={18} aria-hidden /><span className="sr-only">Search observations</span><input ref={searchRef} type="search" placeholder="Species, places, notes…" value={search} onChange={event => { setSearch(event.target.value); setJournalPage(0) }} /></label>
+          <label className="sort-box"><ArrowDownWideNarrow size={18} aria-hidden /><span className="sr-only">Sort observations</span><select value={sort} onChange={event => { setSort(event.target.value as SortOrder); setJournalPage(0) }}><option value="newest">Newest first</option><option value="oldest">Oldest first</option><option value="species">Species A–Z</option></select></label>
         </div>
         {journalError && <p className="notice error" role="alert">{journalError}</p>}
         <p className="sr-only" aria-live="polite">{announce}</p>
-        {loading ? <div className="empty-state" role="status">Opening your field journal…</div> : visible.length ? <div className="observation-list">{visible.map(row => <ObservationCard key={row.id} row={row} onEdit={() => openEditor(row)} />)}</div> :
+        {loading ? <div className="empty-state" role="status">Opening your field journal…</div> : visible.length ? <>
+          {lastPage > 0 && <nav className="journal-pages" aria-label="Observation pages">
+            <p role="status" aria-atomic="true">Showing {pageStart + 1}–{pageEnd} of {visible.length}</p>
+            <div className="journal-page-actions">
+              <button type="button" className="secondary" aria-controls="journal-results" aria-disabled={currentPage === 0} onClick={() => { if (currentPage > 0) setJournalPage(currentPage - 1) }}><ChevronLeft size={16} aria-hidden />Previous</button>
+              <button type="button" className="secondary" aria-controls="journal-results" aria-disabled={currentPage === lastPage} onClick={() => { if (currentPage < lastPage) setJournalPage(currentPage + 1) }}>Next<ChevronRight size={16} aria-hidden /></button>
+            </div>
+          </nav>}
+          <div className="observation-list" id="journal-results">{visible.slice(pageStart, pageEnd).map(row => <ObservationCard key={row.id} row={row} onEdit={trigger => openEditor(row, trigger)} />)}</div>
+        </> :
           <div className="empty-state"><span className="empty-icon"><Bird size={26} aria-hidden /></span>
           <h3>{search ? 'Nothing in this patch' : 'Every journal starts with a sighting.'}</h3>
           <p>{search ? 'Try another species, place, or word from your notes.' : 'A bird outside the window, a flower on your walk, a first visit to a new trail.'}</p>
-          <div className="inline-actions">{search ? <button className="secondary" onClick={() => { setSearch(''); searchRef.current?.focus() }}>Clear search</button> :
+          <div className="inline-actions">{search ? <button className="secondary" onClick={() => { setSearch(''); setJournalPage(0); searchRef.current?.focus() }}>Clear search</button> :
             <button className="primary" disabled={!!storageError} onClick={() => openEditor()}><Plus size={17} aria-hidden /> Add a sighting</button>}
           {!search && !hasExamples && <button className="plain-button" disabled={sampleBusy || !!storageError} onClick={() => void samples()}>Try sample entries</button>}</div></div>}
-        {hasExamples && <div className="sample-banner"><p><strong>Sample records are not counted in your journal stats.</strong> {loadedDemo ? 'These are fictional sightings.' : ''}</p><div><button className="plain-button" onClick={() => setShowSamples(!showSamples)}>{showSamples ? 'Hide samples' : 'Show samples'}</button> <button className="plain-button" disabled={sampleBusy} onClick={() => void samples(true)}>Remove samples</button></div></div>}
+        {hasExamples && <div className="sample-banner"><p><strong>Sample records are not counted in your journal stats.</strong> {loadedDemo ? 'These are fictional sightings.' : ''}</p><div><button className="plain-button" onClick={() => { setShowSamples(!showSamples); setJournalPage(0) }}>{showSamples ? 'Hide samples' : 'Show samples'}</button> <button className="plain-button" disabled={sampleBusy} onClick={() => void samples(true)}>Remove samples</button></div></div>}
       </section>
       </>}
       {!storageError && loading && view !== 'journal' && <p className="notice" role="status">Opening your field journal…</p>}

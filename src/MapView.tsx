@@ -10,6 +10,28 @@ const START: MapViewport = { width: 720, height: 400 }
 const ASSET = `${import.meta.env.BASE_URL}map-land-50m.svg`
 const LICENSE = `${import.meta.env.BASE_URL}map-license.txt`
 const shortDate = new Intl.DateTimeFormat(undefined, { year: 'numeric', month: 'short', day: 'numeric' })
+const PAGE_SIZE = 12
+
+function pageFor(index: number, total: number) {
+  const last = Math.max(0, Math.ceil(total / PAGE_SIZE) - 1)
+  const page = Math.min(index, last)
+  const start = page * PAGE_SIZE
+  return { page, last, start, end: Math.min(total, start + PAGE_SIZE) }
+}
+
+function MapPages({ label, controls, total, index, onPage }: {
+  label: string; controls: string; total: number; index: number; onPage: (page: number) => void
+}) {
+  const { page, last, start, end } = pageFor(index, total)
+  if (!last) return null
+  return <div className="map-pages" role="group" aria-label={label + ' pages'}>
+    <button type="button" aria-controls={controls} aria-disabled={page === 0}
+      onClick={() => { if (page > 0) onPage(page - 1) }}>Previous page</button>
+    <p role="status" aria-atomic="true">Showing {start + 1}–{end} of {total}</p>
+    <button type="button" aria-controls={controls} aria-disabled={page === last}
+      onClick={() => { if (page < last) onPage(page + 1) }}>Next page</button>
+  </div>
+}
 
 function BaseMap({ camera, viewport }: { camera: MapCamera; viewport: MapViewport }) {
   const scale = pixelsPerDegree(viewport, camera)
@@ -47,17 +69,27 @@ function MapPlace({ pin, onOpen }: { pin: LocatedPin; onOpen: () => void }) {
 
 export default function MapView({ rows, onObservation }: Props) {
   const surface = useRef<HTMLDivElement>(null)
+  const listHeading = useRef<HTMLHeadingElement>(null)
   const gesture = useRef<{ pointer: number; x: number; y: number; start: MapCamera } | null>(null)
   const [viewport, setViewport] = useState(START)
   const [manual, setManual] = useState<MapCamera | null>(null)
   const [selectedIds, setSelectedIds] = useState<string[]>([])
+  const [pinnedPage, setPinnedPage] = useState(0)
+  const [unplacedPage, setUnplacedPage] = useState(0)
   const [dragging, setDragging] = useState(false)
   const pins = useMemo(() => locateRows(rows).sort((a, b) => b.row.observedAt.localeCompare(a.row.observedAt)), [rows])
   const pinIds = useMemo(() => new Set(pins.map(pin => pin.row.id)), [pins])
   const absent = useMemo(() => rows.filter(row => !pinIds.has(row.id)), [rows, pinIds])
-  const selectedPins = useMemo(() => pins.filter(pin => selectedIds.includes(pin.row.id)), [pins, selectedIds])
+  const selectedIdSet = useMemo(() => new Set(selectedIds), [selectedIds])
+  const selectedPins = useMemo(() => pins.filter(pin => selectedIdSet.has(pin.row.id)), [pins, selectedIdSet])
   const visiblePins = selectedPins.length ? selectedPins : pins
-  const camera = manual ?? fitPoints(pins.map(pin => pin.point), viewport)
+  const pinPage = pageFor(pinnedPage, visiblePins.length)
+  const missingPage = pageFor(unplacedPage, absent.length)
+  if (pinnedPage !== pinPage.page) setPinnedPage(pinPage.page)
+  if (unplacedPage !== missingPage.page) setUnplacedPage(missingPage.page)
+  const pinLabel = selectedPins.length ? 'Selected sightings' : 'Pinned sightings'
+  const autoCamera = useMemo(() => fitPoints(pins.map(pin => pin.point), viewport), [pins, viewport])
+  const camera = manual ?? autoCamera
   const groups = useMemo(() => groupMapPins(pins, camera, viewport), [pins, camera, viewport])
 
   useEffect(() => {
@@ -100,7 +132,11 @@ export default function MapView({ rows, onObservation }: Props) {
       setManual(zoomCamera(camera, event.key === '-' ? 1 / 1.8 : 1.8))
     }
   }
-  function selectGroup(group: MapCluster) { setSelectedIds(group.pins.map(pin => pin.row.id)) }
+  function choosePins(ids: string[]) {
+    setSelectedIds(ids)
+    setPinnedPage(0)
+  }
+  function selectGroup(group: MapCluster) { choosePins(group.pins.map(pin => pin.row.id)) }
   const viewLabel = camera.zoom < 5 ? 'WORLD VIEW' : camera.zoom < 75 ? 'REGIONAL VIEW' : 'LOCAL VIEW'
 
   return <section className="map-view" aria-labelledby="map-view-title">
@@ -117,7 +153,7 @@ export default function MapView({ rows, onObservation }: Props) {
           <span className="map-mode"><Compass size={14} aria-hidden /> {viewLabel}</span>
           {groups.map(group => {
             const ids = group.pins.map(pin => pin.row.id)
-            const pressed = selectedIds.length === ids.length && ids.every(id => selectedIds.includes(id))
+            const pressed = selectedIds.length === ids.length && ids.every(id => selectedIdSet.has(id))
             const first = group.pins[0].row
             return <button key={group.key} className="map-pin" type="button" aria-pressed={pressed}
               aria-label={ids.length === 1 ? `Show ${first.species}${first.place ? ` at ${first.place}` : ''}` : `Show ${ids.length} nearby sightings`}
@@ -128,7 +164,7 @@ export default function MapView({ rows, onObservation }: Props) {
           <div className="map-zoom" role="group" aria-label="Map controls">
             <button className="map-control" type="button" title="Zoom in" aria-label="Zoom in" disabled={camera.zoom >= MAX_MAP_ZOOM} onClick={() => setManual(zoomCamera(camera, 1.8))}><Plus size={19} aria-hidden /></button>
             <button className="map-control" type="button" title="Zoom out" aria-label="Zoom out" disabled={camera.zoom <= 1} onClick={() => setManual(zoomCamera(camera, 1 / 1.8))}><Minus size={19} aria-hidden /></button>
-            <button className="map-control" type="button" title="Fit all sightings" aria-label="Fit all sightings" onClick={() => { setManual(null); setSelectedIds([]) }}><Crosshair size={17} aria-hidden /></button>
+            <button className="map-control" type="button" title="Fit all sightings" aria-label="Fit all sightings" onClick={() => { setManual(null); choosePins([]) }}><Crosshair size={17} aria-hidden /></button>
             <button className="map-control" type="button" title="World view" aria-label="World view" onClick={() => setManual(WORLD_CAMERA)}><Globe2 size={17} aria-hidden /></button>
           </div>
           {!pins.length && <div className="map-empty"><MapPin size={25} aria-hidden /><strong>No pinned sightings yet</strong><span>Add coordinates to an observation to place it here.</span></div>}
@@ -139,17 +175,23 @@ export default function MapView({ rows, onObservation }: Props) {
         </div>
       </div>
       <aside className="map-records" aria-label="Map sighting list">
-        <div className="map-records-header"><span className="eyebrow">ON THIS MAP</span><h2>{selectedPins.length ? 'Selected sightings' : 'Pinned sightings'}</h2>
+        <div className="map-records-header"><span className="eyebrow">ON THIS MAP</span><h2 ref={listHeading} tabIndex={-1}>{pinLabel}</h2>
           <p aria-live="polite">{visiblePins.length} {visiblePins.length === 1 ? 'record' : 'records'}</p></div>
         {selectedPins.length > 0 && <div className="map-selection">
           <button type="button" className="plain-button" onClick={() => setManual(fitPoints(selectedPins.map(pin => pin.point), viewport))}><LocateFixed size={15} aria-hidden /> Focus selection</button>
-          <button type="button" className="plain-button" onClick={() => setSelectedIds([])}><X size={15} aria-hidden /> Show all</button>
+          <button type="button" className="plain-button" onClick={() => { listHeading.current?.focus(); choosePins([]) }}><X size={15} aria-hidden /> Show all</button>
         </div>}
-        {visiblePins.length ? <ul className="map-place-list">{visiblePins.map(pin => <MapPlace key={pin.row.id} pin={pin} onOpen={() => onObservation(pin.row)} />)}</ul> :
+        {visiblePins.length ? <>
+          <MapPages label={pinLabel} controls="map-pinned-rows" total={visiblePins.length} index={pinnedPage} onPage={setPinnedPage} />
+          <ul className="map-place-list" aria-label={pinLabel} id="map-pinned-rows" key={pinLabel + '-' + pinPage.page}>
+            {visiblePins.slice(pinPage.start, pinPage.end).map(pin => <MapPlace key={pin.row.id} pin={pin} onOpen={() => onObservation(pin.row)} />)}
+          </ul>
+        </> :
           <p className="map-list-empty">Your sightings with latitude and longitude will appear in this list.</p>}
         {absent.length > 0 && <details className="map-unplaced">
           <summary>{absent.length} {absent.length === 1 ? 'sighting' : 'sightings'} without coordinates</summary>
-          <ul className="map-place-list">{absent.map(row => <li className="map-place" key={row.id}><button type="button" onClick={() => onObservation(row)}>
+          <MapPages label="Sightings without coordinates" controls="map-missing-rows" total={absent.length} index={unplacedPage} onPage={setUnplacedPage} />
+          <ul className="map-place-list" aria-label="Sightings without coordinates" id="map-missing-rows" key={missingPage.page}>{absent.slice(missingPage.start, missingPage.end).map(row => <li className="map-place" key={row.id}><button type="button" onClick={() => onObservation(row)}>
             <MapPin size={16} aria-hidden /><span><strong>{row.species}</strong><small>{row.place || 'Unnamed location'}</small></span><ArrowUpRight size={15} aria-hidden />
           </button></li>)}</ul>
         </details>}
