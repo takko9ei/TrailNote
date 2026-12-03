@@ -1,15 +1,20 @@
 import { lazy, Suspense, useEffect, useMemo, useRef, useState, type FormEvent } from 'react'
-import { ArrowDownWideNarrow, Binoculars, Bird, BookOpen, Camera, ChevronDown, Compass, Feather, Footprints, Leaf, ListChecks, Map as MapIcon, MapPin, Plus, Search, ShieldCheck, Sprout, X } from 'lucide-react'
+import { Archive, ArrowDownWideNarrow, Binoculars, Bird, BookOpen, Camera, ChartNoAxesColumnIncreasing, ChevronDown, Compass, Feather, Footprints, Leaf, ListChecks, Map as MapIcon, MapPin, Plus, Search, ShieldCheck, Sprout, X } from 'lucide-react'
 import { db, loadJournal, removeExamples, seedExamples } from './db'
-import { buildObservation, localDateTimeValue, MAX_PHOTOS, normalizeSearch, preparePhotos, selectObservations, totals, type Observation, type Photo, type SortOrder } from './model'
+import { buildObservation, localDateTimeValue, MAX_PHOTOS, preparePhotos, selectObservations, totals, type Observation, type Photo, type SortOrder } from './model'
 import { findTaxa } from './species'
+import { canonicalStatsSpecies } from './stats'
 
 const MapView = lazy(() => import('./MapView'))
 const ChecklistView = lazy(() => import('./ChecklistView'))
+const StatsView = lazy(() => import('./StatsView'))
+const DataView = lazy(() => import('./DataView'))
 const views = [
   { id: 'journal', title: 'Journal', icon: BookOpen },
   { id: 'map', title: 'Map', icon: MapIcon },
   { id: 'lists', title: 'Checklists', icon: ListChecks },
+  { id: 'stats', title: 'Stats', icon: ChartNoAxesColumnIncreasing },
+  { id: 'data', title: 'Data', icon: Archive },
 ] as const
 type View = (typeof views)[number]['id']
 
@@ -19,7 +24,7 @@ function readView(): View | undefined {
 
 function WorkspaceNav({ view, className }: { view: View; className: string }) {
   return <nav className={className} aria-label="Workspace">
-    {views.map(({ id, title, icon: Icon }) => <a key={id} href={`#${id}`} aria-current={id === view ? 'page' : undefined}><Icon size={18} aria-hidden /> {title}</a>)}
+    {views.map(({ id, title, icon: Icon }) => <a key={id} href={`#${id}`} aria-current={id === view ? 'page' : undefined}><Icon size={18} aria-hidden />{id === 'lists' ? <><span className="workspace-label">Checklists</span><span className="workspace-label-short" aria-hidden="true">Lists</span></> : <span>{title}</span>}</a>)}
   </nav>
 }
 
@@ -236,11 +241,11 @@ export default function App() {
     } finally { setSampleBusy(false) }
   }
 
-  const personal = rows.filter(row => !row.demo)
-  const metrics = totals(personal)
+  const personal = useMemo(() => rows.filter(row => !row.demo), [rows])
+  const metrics = useMemo(() => totals(personal, value => canonicalStatsSpecies(value).key), [personal])
   const hasExamples = rows.some(row => row.demo)
   const visible = selectObservations(showSamples ? rows : personal, search, sort)
-  const uniqueTouched = new Set(personal.map(row => normalizeSearch(row.species))).size
+  const uniqueTouched = metrics.species
   const dateLabel = new Intl.DateTimeFormat(undefined, { month: 'long', year: 'numeric' }).format(new Date())
 
   return <div className="app-shell">
@@ -251,7 +256,7 @@ export default function App() {
       <div className="sidebar-foot"><div className="side-note"><ShieldCheck size={20} aria-hidden /><span><strong>Yours by nature.</strong><small>Your journal lives on this device.</small></span></div><span className="side-version">TRAILNOTE · 01</span></div>
     </aside>
     <main className="main" id="main-content" tabIndex={-1}>
-      <div className="topbar"><div className="mobile-brand"><Brand /></div><p className="crumb"><Compass size={16} aria-hidden /> {view === 'journal' ? 'Field journal' : view === 'map' ? 'Observation map' : 'Checklists'} <span>/</span> {dateLabel}</p>
+      <div className="topbar"><div className="mobile-brand"><Brand /></div><p className="crumb"><Compass size={16} aria-hidden /> {view === 'journal' ? 'Field journal' : view === 'map' ? 'Observation map' : views.find(item => item.id === view)?.title} <span>/</span> {dateLabel}</p>
         <button className="primary top-add" type="button" disabled={loading || !!storageError} onClick={() => setEditor({})}><Plus size={19} aria-hidden /> <span>New observation</span></button>
       </div>
       <WorkspaceNav view={view} className="workspace-nav mobile-workspace" />
@@ -287,6 +292,8 @@ export default function App() {
       <Suspense fallback={<p className="notice" role="status">Opening workspace…</p>}>
         {view === 'map' && <MapView rows={personal} onObservation={(row) => setEditor({ row })} />}
         {view === 'lists' && <ChecklistView observations={personal} />}
+        {view === 'stats' && <StatsView observations={personal} />}
+        {view === 'data' && <DataView onChanged={refresh} />}
       </Suspense>
       <footer className="main-footer"><span><ShieldCheck size={16} aria-hidden /> Stored on this device</span><span>{uniqueTouched ? `${uniqueTouched} species noticed so far` : 'Made for paying attention.'}</span></footer>
     </main>

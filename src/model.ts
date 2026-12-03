@@ -69,10 +69,10 @@ export function selectObservations(rows: Observation[], search = '', order: Sort
   })
 }
 
-export function totals(rows: Observation[]) {
+export function totals(rows: readonly Observation[], speciesKey = normalizeSearch) {
   return {
     observations: rows.length,
-    species: new Set(rows.map(row => normalizeSearch(row.species))).size,
-    places: new Set(rows.flatMap(row => row.place ? [normalizeSearch(row.place)] : [])).size,
+    species: new Set(rows.map(row => speciesKey(row.species))).size,
+    places: new Set(rows.flatMap(row => row.place ? [normalizeSearch(row.place).replace(/\s+/gu, ' ')] : [])).size,
   }
 }

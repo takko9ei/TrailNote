@@ -1,6 +1,6 @@
 # TrailNote
 
-A private field journal for birds and other wild things. Record a sighting with a species or provisional name, time, place, count, photos and notes. TrailNote runs as a Web app and stores records in the browser; no paid API or account is required. Explore recorded coordinates with the bundled, private basemap and keep personal species checklists with observed-in-journal hints.
+A private field journal for birds and other wild things. Record a sighting with a species or provisional name, time, place, count, photos and notes. TrailNote runs as a Web app and stores records in the browser; no paid API or account is required. Explore coordinates on a bundled basemap, keep species checklists, and compare year or all-time activity.
 
 ## Run locally
 
@@ -18,7 +18,13 @@ npm run build
 npm run preview
 ```
 
-Use a consistent URL, including its port: a different browser profile, device, or origin opens a separate journal. Clearing site data removes that browser’s journal. This version does not yet include backups, syncing, or an offline application shell, so don't use it as the only copy of irreplaceable field notes.
+Use a consistent URL, including its port: a different browser profile, device, or origin opens a separate journal. Clearing site data removes that browser’s journal. There is no cloud sync; make backups before moving devices or clearing browser data.
+
+## Take your data with you
+
+- **Full JSON backup:** effective up to 128 MiB (including Base64 photo data), 10,000 observations and 1,000 checklists per file. Includes exact coordinates, original photo bytes and active and archived checklists. Keep the file private if it contains sensitive locations or original photo metadata. Restore previews the file and replaces existing personal records and lists together only after explicit confirmation.
+- **UTF-8 CSV:** use the downloadable template to append valid, nonduplicate observations. Limits: 8 MiB and 10,000 rows. CSV omits photos, checklist data, and original record IDs. Coordinates are omitted on export unless you opt in; place names and notes can still disclose locations. Timestamps must include a timezone.
+- **Counting rules:** samples are not counted. Stats use the viewing device's local calendar, distinguish sightings from individual counts, and combine aliases found in the starter catalog.
 
 ## Verify
 
@@ -28,7 +34,7 @@ npm test
 npm run build
 ```
 
-The current smoke path is: add an observation, attach a photo, reload, open the record to verify the photo and edit the note, then find it by species or place. Then try the map marker and create a checklist. Sample data is opt-in and excluded from personal totals, the map, and checklist journal hints.
+For a manual smoke check, record a sighting with a photo and coordinates, reload, open it from the map, create a checklist, and check Stats. Then export a backup and test restore in a disposable browser profile. Sample data is opt-in and excluded from personal totals, the map, exports, and checklist journal hints.
 
 [Delivery plan](docs/PLAN.md) · [Development log](docs/PROGRESS.md)
 
