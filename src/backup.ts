@@ -58,6 +58,13 @@ const entry = (raw: unknown, label: string): Record<string, unknown> => {
 /** Only accept timestamps with an explicit zone, and reject invalid calendar values. */
 export function parseTimestamp(value: unknown, label = 'observation time'): string {
   const raw = typeof value === 'string' ? value.trim() : ''
+  // A valid civil year 0001 or 9999 with an offset may normalize into the
+  // adjacent UTC year. Accept that canonical output so it can be backed up again.
+  if (/^(?:0000-12-31|\+010000-01-01)T\d{2}:\d{2}:\d{2}\.\d{3}Z$/.test(raw)) {
+    const boundary = new Date(raw)
+    if (Number.isFinite(boundary.getTime()) && boundary.toISOString() === raw) return raw
+    throw new Error(`Invalid ${label}.`)
+  }
   const match = raw.match(/^(\d{4})-(\d{2})-(\d{2})T(\d{2}):(\d{2})(?::(\d{2})(?:\.\d{1,3})?)?(?:Z|[+\-]\d{2}:\d{2})$/i)
   if (!match || !Number.isFinite(Date.parse(raw))) throw new Error(`Invalid ${label}. Use ISO date and time with Z or a UTC offset.`)
   const [, year, month, day, hour, minute, second = '0'] = match

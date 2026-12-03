@@ -1,6 +1,6 @@
 # TrailNote 0.1.0
 
-Delivered ahead of the original five-day window. TrailNote is a browser-local field journal with responsive desktop and phone layouts, an offline multilingual catalog and map, photos, checklists, statistics, and portable JSON and CSV workflows. It requires no paid service, sign-in or server database. The GitHub repository is private; the app is not publicly deployed.
+Delivered ahead of the original five-day window. TrailNote is a browser-local field journal with responsive desktop and phone layouts, an offline multilingual catalog and map, photos, checklists, statistics, and portable JSON and CSV workflows. It requires no paid service, sign-in or server database. The source repository is public; the app itself is not hosted publicly, and changing repository visibility does not publish any journal data.
 
 ## Acceptance
 

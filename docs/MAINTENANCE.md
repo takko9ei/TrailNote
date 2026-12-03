@@ -1,0 +1,22 @@
+# TrailNote maintenance log
+
+## 2026-12-03 23:04 JST to 2026-12-04 23:04 JST
+
+Scope: maintain the released app in place. Prefer preserving existing records, data compatibility, and routine regressions over adding features. Work only with synthetic journals; do not migrate, delete, upload, or inspect a user's journal. Keep the offline/no-account behavior and the portable v1 backup contract. A scheduled check that finds no actionable issue does not need a commit.
+
+### Baseline and priorities
+
+- **Baseline verified (Dec 3):** [0.1.0 GitHub snapshot](https://github.com/takko9ei/TrailNote/commit/cf4c3187705a0953638f367bbc74f81a82395f58). The independent walkthrough found that stale edits were rejected, distinct observations survived restore, repeated CSV imports were deduplicated, and the tested PNG was recovered unchanged. On the cloud checkout, lint, 49 unit tests, production build, Chromium smoke and real-network offline tests passed again.
+- **Protect round-trips:** verify that all timestamps accepted by import remain exportable after normalization. Regression fixtures must include data created by the previous release, not just newly validated input.
+- **Improve release checks:** rerun dependency checks first, patch the affected development tooling without widening the Node requirement, then add a GitHub check only after the equivalent clean local checks pass. The initial production-only dependency audit reports zero; the full development audit reports three affected dependency entries. This is not evidence of three vulnerabilities in the shipped app.
+- **Prioritize usability after safety:** compare narrow-screen and keyboard behavior before adding anything. The independently identified English-only interface and coarse offline map are limitations, not data-loss bugs. Fix a reproducible blocker first; defer broad translation or map redesign until it is scoped and testable.
+
+### Per-round gate
+
+Recheck main and the current development work first. Reproduce before changing production code; document the smallest repair, regression check, and what was not verified. Require clean install/lint/unit/build for dependency changes, and production browser checks for data or UX changes. Never force-push. Keep meaningful findings and their evidence in this log, and report final results with any remaining limits.
+
+### Round 1: boundary timestamps and public-source housekeeping
+
+Reproduced a v1 compatibility defect: a valid four-digit timestamp and explicit offset can normalize to the adjacent UTC day outside years 0001–9999. The previous app could restore that row, then refuse to back up the journal it had just restored. Recognize only the exact canonical timestamp forms for those two possible UTC boundary dates so existing rows survive export and another import. No schema or file format migration. The new round-trip unit test fails against the old export and passes on the fix; production Chromium at 390 px also exercised the Data import → restore → download → reopen flow. Calendar presentation of extreme years did not change.
+
+The public repository has been independently verified via GitHub without credentials. The release note now separates repository visibility from browser-local journal data and the absence of a public deployment.
