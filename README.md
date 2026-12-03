@@ -20,6 +20,10 @@ npm run preview
 
 Use a consistent URL, including its port: a different browser profile, device, or origin opens a separate journal. Clearing site data removes that browser’s journal. There is no cloud sync; make backups before moving devices or clearing browser data.
 
+## Record a sighting in the field
+
+Recent places reuse names from personal records, never their coordinates. To add your current position, open **Coordinates** and choose **Use device location** on HTTPS or localhost. TrailNote uses a one-time browser request to fill the fields; the app does not send your coordinates to a server or look up a place name. You can enter coordinates manually, clear them, or leave them blank.
+
 ## Use TrailNote offline
 
 Open the production build once while online and wait for **Ready to use offline** in the footer. Offline reloads, photo writing, maps, checklists, stats and data downloads can then work on that same origin. Use HTTPS or localhost; `npm run dev` intentionally does not register an offline worker. Keep the published files together and do not delete an older deployment's hashed assets while an update is in progress. An update waits for all TrailNote tabs to close rather than reloading a form with unsaved changes. Site data and cached app files are still subject to browser storage limits.
@@ -47,6 +51,7 @@ For a manual smoke check, record a sighting with a photo and coordinates, reload
 ```sh
 npx playwright install chromium
 npm run test:browser
+npm run test:field
 ```
 
 Set `CHROME_PATH` to use an already installed Chromium or Chrome Headless Shell binary. The suite runs both the main workflows and a production offline/update check on a localhost subpath. See [acceptance checks](docs/QA.md) for keyboard, storage-failure and remaining device checks.

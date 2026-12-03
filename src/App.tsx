@@ -1,9 +1,10 @@
 import { lazy, Suspense, useEffect, useMemo, useRef, useState, type FormEvent } from 'react'
-import { Archive, ArrowDownWideNarrow, Binoculars, Bird, BookOpen, Camera, ChartNoAxesColumnIncreasing, ChevronDown, Compass, Feather, Footprints, Leaf, ListChecks, Map as MapIcon, MapPin, Plus, Search, ShieldCheck, Sprout, X } from 'lucide-react'
+import { Archive, ArrowDownWideNarrow, Binoculars, Bird, BookOpen, Camera, ChartNoAxesColumnIncreasing, ChevronDown, Compass, Crosshair, Feather, Footprints, Leaf, ListChecks, Map as MapIcon, MapPin, Plus, Search, ShieldCheck, Sprout, X } from 'lucide-react'
 import { db, loadJournal, removeExamples, seedExamples } from './db'
 import { buildObservation, localDateTimeValue, MAX_PHOTOS, preparePhotos, selectObservations, totals, type Observation, type Photo, type SortOrder } from './model'
 import { findTaxa } from './species'
 import { canonicalStatsSpecies } from './stats'
+import { captureDevicePosition, recentPlaceNames } from './fieldCapture'
 
 const MapView = lazy(() => import('./MapView'))
 const ChecklistView = lazy(() => import('./ChecklistView'))
@@ -116,12 +117,18 @@ function storageProblem(cause: unknown, action: 'save' | 'delete') {
   return lead + ' The browser could not finish the storage operation. Try again.'
 }
 
-function ObservationEditor({ row, onClose, onChanged }: { row?: Observation; onClose: () => void; onChanged: (change: JournalChange) => void }) {
+function ObservationEditor({ row, recentPlaces, onClose, onChanged }: { row?: Observation; recentPlaces: readonly string[]; onClose: () => void; onChanged: (change: JournalChange) => void }) {
   const dialog = useRef<HTMLDialogElement>(null)
   const confirmationDialog = useRef<HTMLDialogElement>(null)
   const speciesInput = useRef<HTMLInputElement>(null)
   const errorText = useRef<HTMLParagraphElement>(null)
   const writing = useRef(false)
+  const cancelDeviceRequest = useRef<(() => void) | undefined>(undefined)
+  const [place, setPlace] = useState(row?.place ?? '')
+  const [latitude, setLatitude] = useState(row?.coordinates?.lat.toString() ?? '')
+  const [longitude, setLongitude] = useState(row?.coordinates?.lng.toString() ?? '')
+  const [locating, setLocating] = useState(false)
+  const [locationNote, setLocationNote] = useState('')
   const [species, setSpecies] = useState(row?.species ?? '')
   const [photos, setPhotos] = useState<Photo[]>(row?.photos ?? [])
   const [suggestionsOpen, setSuggestionsOpen] = useState(false)
@@ -136,7 +143,7 @@ function ObservationEditor({ row, onClose, onChanged }: { row?: Observation; onC
     const element = dialog.current
     element?.showModal()
     speciesInput.current?.focus({ preventScroll: true })
-    return () => element?.close()
+    return () => { cancelDeviceRequest.current?.(); element?.close() }
   }, [])
   useEffect(() => {
     const element = confirmationDialog.current
@@ -148,8 +155,40 @@ function ObservationEditor({ row, onClose, onChanged }: { row?: Observation; onC
   function closeConfirmation() { if (!writing.current) { setConfirmation(undefined); setError('') } }
   function requestClose() {
     if (writing.current) return
+    stopLocation()
     if (dirty) { setError(''); setConfirmation('discard') }
     else onClose()
+  }
+  function stopLocation(note = '') {
+    cancelDeviceRequest.current?.()
+    cancelDeviceRequest.current = undefined
+    setLocating(false)
+    setLocationNote(note)
+  }
+  function useDeviceLocation() {
+    if (locating || writing.current || confirmation) return
+    setLocating(true)
+    setLocationNote('Requesting location from this browser…')
+    let provider: Geolocation | undefined
+    try { provider = window.isSecureContext ? navigator.geolocation : undefined } catch { /* Manual entry remains available. */ }
+    cancelDeviceRequest.current = captureDevicePosition(provider, result => {
+      setLocating(false)
+      if ('point' in result) {
+        setLatitude(result.point.lat.toString())
+        setLongitude(result.point.lng.toString())
+        setDirty(true)
+        setLocationNote('Coordinates filled. Review them before saving.')
+      } else {
+        const explanation = result.error === 'denied' ? 'Location access was denied.' :
+          result.error === 'timeout' ? 'Location request timed out.' : 'Device location is unavailable in this browser.'
+        setLocationNote(explanation + ' Enter coordinates manually, or leave them blank.')
+      }
+    })
+  }
+  function enterCoordinate(setValue: (value: string) => void, value: string) {
+    stopLocation(locating ? 'Using your manually entered coordinates.' : '')
+    setValue(value)
+    setDirty(true)
   }
   function chooseTaxon(name: string) {
     setSpecies(name); setDirty(true); setSuggestionsOpen(false); setActiveSuggestion(-1)
@@ -157,6 +196,7 @@ function ObservationEditor({ row, onClose, onChanged }: { row?: Observation; onC
   async function save(event: FormEvent<HTMLFormElement>) {
     event.preventDefault()
     if (writing.current || confirmation) return
+    stopLocation()
     writing.current = true; setError(''); setBusy(true)
     const data = new FormData(event.currentTarget)
     const get = (key: string) => String(data.get(key) ?? '')
@@ -221,11 +261,21 @@ function ObservationEditor({ row, onClose, onChanged }: { row?: Observation; onC
           <label>Date and time <span aria-hidden>*</span><input name="date" type="datetime-local" required defaultValue={localDateTimeValue(row ? new Date(row.observedAt) : undefined)} /></label>
           <label>Count <span aria-hidden>*</span><input name="count" type="number" min={1} max={999999} step={1} required defaultValue={row?.count ?? 1} /></label>
         </div>
-        <label>Place<input name="place" maxLength={180} placeholder="Park, trail, or your own place name" defaultValue={row?.place ?? ''} /></label>
+        <div className="field-place">
+          <label>Place<input name="place" maxLength={180} placeholder="Park, trail, or your own place name" value={place} onChange={event => setPlace(event.target.value)} /></label>
+          {!!recentPlaces.length && <div className="recent-places" role="group" aria-label="Recent places"><span>Recent places <small>Names only</small></span>
+            <div className="recent-place-buttons">{recentPlaces.map(name => <button key={name} type="button" onClick={() => { setPlace(name); setDirty(true) }}>{name}</button>)}</div></div>}
+        </div>
         <details className="coordinates" open={row?.coordinates ? true : undefined}>
           <summary><MapPin size={16} aria-hidden /> Coordinates <small>Optional</small><ChevronDown size={16} aria-hidden /></summary>
-          <div className="field-grid"><label>Latitude<input name="latitude" type="number" min={-90} max={90} step="any" placeholder="35.6895" defaultValue={row?.coordinates?.lat} /></label>
-          <label>Longitude<input name="longitude" type="number" min={-180} max={180} step="any" placeholder="139.6917" defaultValue={row?.coordinates?.lng} /></label></div>
+          <div className="device-location">
+            <div className="device-location-actions"><button className="secondary" type="button" onClick={useDeviceLocation} disabled={locating} aria-describedby="device-location-help"><Crosshair size={16} aria-hidden /> Use device location</button>
+              {locating && <button className="plain-button" type="button" onClick={() => stopLocation('Stopped waiting. You can enter coordinates manually.')}>Cancel location request</button>}</div>
+            <p id="device-location-help">Only on request. TrailNote fills the coordinate fields and does not send them anywhere. The place name is not changed.</p>
+            <p className="device-location-status" role="status">{locationNote}</p>
+          </div>
+          <div className="field-grid"><label>Latitude<input name="latitude" type="number" min={-90} max={90} step="any" placeholder="35.6895" value={latitude} onChange={event => enterCoordinate(setLatitude, event.target.value)} /></label>
+          <label>Longitude<input name="longitude" type="number" min={-180} max={180} step="any" placeholder="139.6917" value={longitude} onChange={event => enterCoordinate(setLongitude, event.target.value)} /></label></div>
         </details>
         <label>Field notes<textarea name="notes" rows={3} maxLength={7000} placeholder="Behavior, weather, a song you heard…" defaultValue={row?.notes ?? ''} /></label>
         <div className="photos"><div className="photo-heading"><strong>Photos</strong><small>{photos.length}/{MAX_PHOTOS} · up to 12 MB each</small></div>
@@ -239,7 +289,7 @@ function ObservationEditor({ row, onClose, onChanged }: { row?: Observation; onC
         </div>
       </fieldset>
       {error && !confirmation && <p role="alert" tabIndex={-1} ref={errorText} className="notice error">{error}</p>}
-      <div className="editor-footer">{row && <button type="button" className="text-danger" disabled={busy} onClick={() => { setError(''); setConfirmation('delete') }}>Delete</button>}<div className="inline-actions"><button type="button" className="secondary" onClick={requestClose}>Cancel</button><button type="submit" className="primary" disabled={busy}>{busy ? 'Working…' : 'Save observation'}</button></div></div>
+      <div className="editor-footer">{row && <button type="button" className="text-danger" disabled={busy} onClick={() => { stopLocation(); setError(''); setConfirmation('delete') }}>Delete</button>}<div className="inline-actions"><button type="button" className="secondary" onClick={requestClose}>Cancel</button><button type="submit" className="primary" disabled={busy}>{busy ? 'Working…' : 'Save observation'}</button></div></div>
       <dialog ref={confirmationDialog} role="alertdialog" aria-labelledby="editor-confirm-title" aria-describedby="editor-confirm-description" className="editor-confirm"
         onCancel={event => { event.preventDefault(); event.stopPropagation(); closeConfirmation() }}>
         {confirmation && <>
@@ -327,6 +377,7 @@ export default function App() {
   }
 
   const personal = useMemo(() => rows.filter(row => !row.demo), [rows])
+  const recentPlaces = useMemo(() => recentPlaceNames(rows), [rows])
   const metrics = useMemo(() => totals(personal, value => canonicalStatsSpecies(value).key), [personal])
   const hasExamples = rows.some(row => row.demo)
   const visible = selectObservations(showSamples ? rows : personal, search, sort)
@@ -389,7 +440,7 @@ export default function App() {
         <OfflineStatus />
         {!storageError && !loading && <span>{uniqueTouched ? `${uniqueTouched} species noticed so far` : 'Made for paying attention.'}</span>}</footer>
     </main>
-    {editor && <ObservationEditor row={editor.row} onClose={closeEditor} onChanged={change => {
+    {editor && <ObservationEditor row={editor.row} recentPlaces={recentPlaces} onClose={closeEditor} onChanged={change => {
       setRows(existing => 'saved' in change ? [...existing.filter(item => item.id !== change.saved.id), change.saved] : existing.filter(item => item.id !== change.deleted))
       setAnnounce('saved' in change ? 'Observation saved.' : 'Observation deleted.')
     }} />}

@@ -186,3 +186,19 @@ p, h1, h2, h3 { margin: 0; }
 .editor [role=alert]:focus { outline: 2px solid #94614c; outline-offset: 2px; }
 .storage-recovery { margin-block: 16px; justify-items: center; }
 .storage-recovery button { margin-top: 10px; }
+
+.field-place, .recent-places { min-width: 0; }
+.recent-places { margin-top: 7px; }
+.recent-places > span { display: flex; align-items: baseline; gap: 6px; font-size: 11px; color: var(--muted); font-weight: 740; }
+.recent-places small { font-size: 10px; font-weight: 550; }
+.recent-place-buttons { display: flex; gap: 6px; flex-wrap: wrap; margin-top: 4px; }
+.recent-place-buttons button { border: 1px solid var(--border); border-radius: 20px; background: #edf2e5; color: #315443; min-height: 33px; max-width: 100%; overflow-wrap: anywhere; padding: 4px 9px; font-size: 12px; text-align: left; }
+.recent-place-buttons button:hover { background: #e2eddb; }
+.device-location { display: grid; gap: 4px; padding: 4px 7px 0; }
+.device-location-actions { display: flex; align-items: center; flex-wrap: wrap; gap: 4px; }
+.device-location p { color: var(--muted); font-size: 11px; line-height: 1.45; }
+.device-location p.device-location-status:not(:empty) { color: var(--ink); font-weight: 700; }
+.device-location-status:empty { margin: 0; }
+@media (pointer: coarse) {
+  .recent-place-buttons button, .device-location-actions button { min-height: 44px; }
+}

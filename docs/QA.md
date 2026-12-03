@@ -42,3 +42,7 @@ Chrome Headless Shell is sufficient for this site's acceptance checks. It does n
 ## Keyboard and storage-failure regression
 
 Run `scripts/qa-accessibility-journal.mjs` against the built preview with the same Playwright and browser environment variables as the journal smoke. It uses synthetic data and checks keyboard-only journal flow and workspace navigation at desktop, 390px, and 320px: skip link, combobox arrow selection, cancel/discard, delete confirmation, focus confinement/return, and search. The fixtures inject IndexedDB access denial, quota failure, and transaction aborts through Chromium's actual browser interfaces. An error must retain the draft or previously saved record, must not announce success, and must allow a safe retry. These tests do not substitute for physical iOS/Safari, real operating-system disk exhaustion, or assistive-technology walkthrough.
+
+## Field browser regression
+
+Run `npm run test:field` to rebuild and exercise the 390px Chromium touch profile. It tests explicit location requests with granted and denied permissions, use of real journal place names without stored coordinates, persistence, and ignored results after cancellation or manual edit. It uses Playwright synthetic coordinates and does not test a physical GPS sensor or the operating system's permission prompt.
