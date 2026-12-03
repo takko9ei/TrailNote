@@ -60,7 +60,9 @@ export function validateChecklist(value: unknown): Checklist {
     const item = record(raw)
     const id = boundedString(item.id, 128, 'checklist item ID')
     const species = boundedString(item.species, MAX_CHECKLIST_SPECIES, 'species name')
-    const key = checklistSpeciesKey(species)
+    // Stored labels that were distinct in an older catalog must survive both restore and edit.
+    // The live add action still rejects new aliases of an existing item.
+    const key = normalizeSearch(species)
     if (typeof item.completed !== 'boolean' || ids.has(id) || keys.has(key)) throw new Error('Invalid or duplicate checklist item.')
     ids.add(id); keys.add(key)
     return { id, species, completed: item.completed }

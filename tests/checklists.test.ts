@@ -8,6 +8,7 @@ import {
 } from '../src/checklists'
 import { buildObservation, type Observation } from '../src/model'
 import { TrailDatabase } from '../src/db'
+import { readBackupFile, restoreBackup } from '../src/backup'
 
 const databases: ChecklistDatabase[] = []
 function database(name = `checklists-test-${crypto.randomUUID()}`) {
@@ -67,6 +68,28 @@ describe('checklist persistence', () => {
 })
 
 describe('checklist backup and journal context', () => {
+  it('restores and edits a v1 backup with legacy labels that are now multilingual aliases', async () => {
+    const db = database()
+    const date = '2026-12-03T09:00:00.000Z'
+    const items = [
+      { id: 'english', species: 'Japanese Bush Warbler', completed: true },
+      { id: 'japanese', species: 'ウグイス', completed: false },
+    ]
+    const legacy = { id: 'legacy', name: 'Before catalog expansion', items, archived: false, createdAt: date, updatedAt: date }
+    const text = JSON.stringify({ format: 'trailnote-backup', version: 1, exportedAt: date, observations: [], checklists: [legacy] })
+    const backup = await readBackupFile(new File([text], 'legacy.json', { type: 'application/json' }))
+    await restoreBackup(backup, db)
+    expect(await loadChecklists(db)).toEqual([legacy])
+    await setChecklistCompletion('legacy', 'english', false, db)
+    await setChecklistCompletion('legacy', 'japanese', true, db)
+    expect((await db.checklists.get('legacy'))?.items).toEqual([
+      { id: 'english', species: 'Japanese Bush Warbler', completed: false },
+      { id: 'japanese', species: 'ウグイス', completed: true },
+    ])
+    await expect(addChecklistSpecies('legacy', 'Horornis diphone', db)).rejects.toThrow(/already on/)
+    expect(() => validateChecklist({ ...legacy, items: [...items, { id: 'duplicate', species: 'japanese BUSH warbler', completed: false }] })).toThrow(/duplicate/)
+  })
+
   it('restores complete checklist records, while rejecting malformed or duplicate backups before clearing', async () => {
     const source = database()
     const { id } = await createChecklist('Winter', source)

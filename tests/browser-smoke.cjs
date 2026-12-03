@@ -49,6 +49,10 @@ const origin='http://localhost:4173';
  await page.getByRole('heading',{name:/Every journal starts/}).waitFor();
  await page.getByRole('button',{name:'New observation'}).click();
  const species=page.getByRole('combobox',{name:'Species'});
+ for (const label of ['きびたき', '黄眉姬鹟', '黃眉姬鶲', 'Ficedula narcissina']) {
+  await species.fill(label);
+  await page.getByRole('option',{name:/Narcissus Flycatcher/}).waitFor();
+ }
  await species.fill('カワセミ');
  await page.getByRole('option',{name:/Common Kingfisher/}).waitFor();
  await species.press('ArrowDown');

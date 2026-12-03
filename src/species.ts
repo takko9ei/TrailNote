@@ -1,4 +1,5 @@
 import { normalizeSearch } from './model'
+import { japanFieldBirds } from './catalogJapan'
 
 export interface Taxon {
   common: string
@@ -6,6 +7,8 @@ export interface Taxon {
   japanese: string
   chinese: string
   group: 'Bird' | 'Mammal' | 'Insect' | 'Plant' | 'Reptile'
+  /** Suggestions only; exact reporting identities still use the four primary names. */
+  searchAliases?: readonly string[]
 }
 
 // Hand-selected starter list, not a complete taxonomic authority.
@@ -52,16 +55,47 @@ const entries: [string, string, string, string, Taxon['group']][] = [
   ['Ginkgo','Ginkgo biloba','イチョウ','银杏','Plant'],
   ['Japanese Pond Turtle','Mauremys japonica','ニホンイシガメ','日本石龟','Reptile'],
 ]
-export const taxa = entries.map<Taxon>(([common, scientific, japanese, chinese, group]) => ({common, scientific, japanese, chinese, group}))
+export const taxa: readonly Taxon[] = [
+  ...entries.map<Taxon>(([common, scientific, japanese, chinese, group]) => ({ common, scientific, japanese, chinese, group })),
+  ...japanFieldBirds.map<Taxon>(([common, scientific, japanese, chinese, searchAliases]) => ({
+    common, scientific, japanese, chinese, group: 'Bird', ...(searchAliases ? { searchAliases } : {}),
+  })),
+]
+
+/** These folds support lookup only; they never merge stored observations or checklist labels. */
+function searchFold(value: string): string {
+  return normalizeSearch(value)
+    .replace(/[\u3041-\u3096]/gu, character => String.fromCharCode(character.charCodeAt(0) + 0x60))
+    .replace(/[’']/gu, '')
+    .replace(/[\u2010-\u2015\u2212-]/gu, ' ')
+    .replace(/\s+/gu, ' ')
+    .trim()
+}
+
+const searchIndex = taxa.map(item => {
+  const primary = [item.common, item.scientific, item.japanese, item.chinese]
+  return { item, raw: primary.map(normalizeSearch), primary: primary.map(searchFold), aliases: (item.searchAliases ?? []).map(searchFold) }
+})
+const alphabet = new Intl.Collator('en')
 
 export function findTaxa(query: string, limit = 6): Taxon[] {
-  const text = normalizeSearch(query)
-  if (!text) return []
-  const fields = (item: Taxon) => [item.common, item.scientific, item.japanese, item.chinese].map(normalizeSearch)
-  return taxa.map(item => {
-    const labels = fields(item)
-    const score = labels.some(value => value === text) ? 0 : labels.some(value => value.startsWith(text)) ? 1 :
-      labels.some(value => value.includes(text)) ? 2 : 3
+  const exact = normalizeSearch(query)
+  const text = searchFold(query)
+  if (!text || !(limit > 0)) return []
+  const words = text.split(' ')
+  const wordStarts = (label: string) => {
+    const terms = label.split(' ')
+    return words.every(word => terms.some(term => term.startsWith(word)))
+  }
+  return searchIndex.map(({ item, raw, primary, aliases }) => {
+    const score = raw.includes(exact) ? 0 :
+      primary.includes(text) ? 1 : aliases.includes(text) ? 2 :
+      primary.some(label => label.startsWith(text)) ? 3 : aliases.some(label => label.startsWith(text)) ? 4 :
+      words.length > 1 && primary.some(wordStarts) ? 5 :
+      text.length > 1 && primary.some(label => label.includes(text)) ? 6 :
+      text.length > 1 && aliases.some(label => label.includes(text)) ? 7 : 8
     return { item, score }
-  }).filter(result => result.score < 3).sort((a, b) => a.score - b.score || a.item.common.localeCompare(b.item.common)).slice(0, limit).map(result => result.item)
+  }).filter(result => result.score < 8)
+    .sort((a, b) => a.score - b.score || alphabet.compare(a.item.common, b.item.common))
+    .slice(0, Math.floor(limit)).map(result => result.item)
 }

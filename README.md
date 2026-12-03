@@ -22,6 +22,9 @@ Use a consistent URL, including its port: a different browser profile, device, o
 
 ## Record a sighting in the field
 
+The bundled starter catalog includes 149 taxa, with 141 birds and a focus on Japan. Search by English, Japanese, Chinese, or scientific name; you can also keep a custom or uncertain name. It works offline and suggests names, not identifications. See [species name sources](docs/SPECIES-SOURCES.md).
+
+
 Recent places reuse names from personal records, never their coordinates. To add your current position, open **Coordinates** and choose **Use device location** on HTTPS or localhost. TrailNote uses a one-time browser request to fill the fields; the app does not send your coordinates to a server or look up a place name. You can enter coordinates manually, clear them, or leave them blank.
 
 ## Use TrailNote offline
