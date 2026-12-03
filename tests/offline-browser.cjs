@@ -1,11 +1,16 @@
-/* Run after npm run build. Optional: CHROME_PATH=/path/to/chrome-headless-shell */
+/* Run after npm run build. Optional: TRAIL_BROWSER and TRAIL_BROWSER_PATH. */
 const assert = require('node:assert/strict')
 const { createHash } = require('node:crypto')
 const fs = require('node:fs')
 const { createServer } = require('node:http')
 const path = require('node:path')
+const { tmpdir } = require('node:os')
 const vm = require('node:vm')
-const { chromium } = require('playwright')
+const { chromium, firefox, webkit } = require('playwright')
+const engines = new Map(Object.entries({ chromium, firefox, webkit }))
+const engine = (process.env.TRAIL_BROWSER ?? 'chromium').trim().toLowerCase()
+if (!engines.has(engine)) throw new Error(`Unsupported TRAIL_BROWSER "${engine}". Choose chromium, firefox, or webkit.`)
+const executablePath = process.env.TRAIL_BROWSER_PATH || (engine === 'chromium' ? process.env.CHROME_PATH : undefined)
 
 const dist = path.resolve(__dirname, '../dist')
 const scope = '/trailnote/'
@@ -57,11 +62,20 @@ async function run() {
     server.once('error', reject)
     server.listen(0, '127.0.0.1', resolve)
   })
-  let browser
+  let browser, context, profile
   try {
     const origin = `http://127.0.0.1:${server.address().port}`
-    browser = await chromium.launch({ executablePath: process.env.CHROME_PATH || undefined, args: ['--no-proxy-server'] })
-    const context = await browser.newContext({ serviceWorkers: 'allow' })
+    if (engine === 'webkit') {
+      // Container WebKit's ephemeral stores do not reliably persist IndexedDB Blobs.
+      profile = fs.mkdtempSync(path.join(tmpdir(), 'trailnote-offline-webkit-'))
+      context = await webkit.launchPersistentContext(profile, { executablePath, serviceWorkers: 'allow' })
+    } else {
+      browser = await engines.get(engine).launch({
+        executablePath,
+        ...(engine === 'chromium' ? { args: ['--no-proxy-server'] } : {}),
+      })
+      context = await browser.newContext({ serviceWorkers: 'allow' })
+    }
     const standby = await context.newPage()
     await standby.goto(origin + '/other.html')
     await standby.evaluate(async names => { for (const name of names) await caches.open(name) }, protectedCaches)
@@ -117,9 +131,11 @@ async function run() {
     assert.equal(portable.observations[0].photos.length, 1)
     await page.reload()
     await page.getByRole('heading', { name: 'Data & backups' }).waitFor()
-    // Chromium may independently probe for a worker update in the browser process; the test's
-    // real server hard-disconnects all requests throughout this phase, including those probes.
-    assert.ok(disconnectedNetworkAttempts.every(url => [scope + 'offline-worker.js', scope + 'private-http-fixture'].includes(url)), JSON.stringify(disconnectedNetworkAttempts))
+    // A browser may fetch the worker script and its build manifest as an update probe.
+    // The server disconnects both probes and the intentionally uncached private fixture;
+    // ordinary app assets must still all resolve from the versioned cache.
+    const expectedOfflineAttempts = ['offline-worker.js', 'offline-assets.js', 'private-http-fixture'].map(name => scope + name)
+    assert.ok(disconnectedNetworkAttempts.every(url => expectedOfflineAttempts.includes(url)), JSON.stringify(disconnectedNetworkAttempts))
 
     await nav.getByRole('link', { name: 'Journal', exact: true }).click()
     await page.getByRole('button', { name: 'Offline test heron' }).click()
@@ -145,11 +161,17 @@ async function run() {
     await standby.getByRole('button', { name: 'Offline test heron' }).waitFor()
     assert.equal(await standby.locator('meta[name=trailnote-test-build]').getAttribute('content'), 'next')
     assert.deepEqual(pageErrors, [])
-    console.log('Offline Chromium passed: real network offline reload, journal/photo CRUD, lazy views/map, backup download, bounded cache, and update waits for unsaved tab closure.')
+    console.log(`Offline browser passed (${engine}): real network offline reload, journal/photo CRUD, lazy views/map, backup download, bounded cache, and update waits for unsaved tab closure.`)
   } finally {
-    await browser?.close()
-    server.closeAllConnections()
-    await new Promise(resolve => server.close(resolve))
+    try {
+      try { await context?.close() } finally { await browser?.close() }
+    } finally {
+      try { if (profile) fs.rmSync(profile, { recursive: true, force: true, maxRetries: 2 }) }
+      finally {
+        server.closeAllConnections()
+        await new Promise(resolve => server.close(resolve))
+      }
+    }
   }
 }
 

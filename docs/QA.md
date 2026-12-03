@@ -46,3 +46,7 @@ Run `scripts/qa-accessibility-journal.mjs` against the built preview with the sa
 ## Field browser regression
 
 Run `npm run test:field` to rebuild and exercise the 390px Chromium touch profile. It tests explicit location requests with granted and denied permissions, use of real journal place names without stored coordinates, persistence, and ignored results after cancellation or manual edit. It uses Playwright synthetic coordinates and does not test a physical GPS sensor or the operating system's permission prompt.
+
+## Cross-engine smoke
+
+The main and offline browser suites accept `TRAIL_BROWSER=chromium|firefox|webkit`. The WebKit runner uses a fresh writable disk profile, then removes it. The cloud Linux WebKit build's ephemeral profiles reject IndexedDB Blob/File writes even in a minimal raw IndexedDB check, so the smoke test deliberately does not use an ephemeral profile. The Linux WPE WebKit result is not an iOS/macOS Safari result.

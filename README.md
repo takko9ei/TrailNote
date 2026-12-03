@@ -54,6 +54,6 @@ npm run test:browser
 npm run test:field
 ```
 
-Set `CHROME_PATH` to use an already installed Chromium or Chrome Headless Shell binary. The suite runs both the main workflows and a production offline/update check on a localhost subpath. See [acceptance checks](docs/QA.md) for keyboard, storage-failure and remaining device checks.
+The browser suite runs the main workflows and a production offline/update check on a localhost subpath. It defaults to Chromium; after installing the corresponding Playwright browser, run `TRAIL_BROWSER=firefox npm run test:browser` or `TRAIL_BROWSER=webkit npm run test:browser`. Set `TRAIL_BROWSER_PATH` for a custom browser executable. `CHROME_PATH` is also supported for Chromium and for the Chromium-only field suite. See [acceptance checks](docs/QA.md) for keyboard, storage-failure and remaining device checks.
 
 The basemap is based on public-domain Natural Earth data. See [data provenance](public/map-license.txt). The field map is a context view, not a navigation aid.

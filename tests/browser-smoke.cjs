@@ -1,11 +1,30 @@
-const {chromium}=require('playwright');
+const { chromium, firefox, webkit } = require('playwright');
+const engines = new Map(Object.entries({ chromium, firefox, webkit }));
+const engine = (process.env.TRAIL_BROWSER ?? 'chromium').trim().toLowerCase();
+if (!engines.has(engine)) throw new Error(`Unsupported TRAIL_BROWSER "${engine}". Choose chromium, firefox, or webkit.`);
+const executablePath = process.env.TRAIL_BROWSER_PATH || (engine === 'chromium' ? process.env.CHROME_PATH : undefined);
 const assert=require('node:assert/strict');
 const path=require('node:path');
 const fs=require('node:fs');
+const { tmpdir } = require('node:os');
 const origin='http://localhost:4173';
 (async()=>{
- const browser=await chromium.launch({executablePath:process.env.CHROME_PATH || undefined,args:['--disable-background-networking']});
- const page=await browser.newPage({viewport:{width:1440,height:940}});
+ const viewport = { width: 1440, height: 940 };
+ let browser, context, profile;
+ try {
+  if (engine === 'webkit') {
+   // Container WebKit's ephemeral stores do not reliably persist IndexedDB Blobs.
+   // Use a fresh, private disk profile, never an installed browser's profile.
+   profile = fs.mkdtempSync(path.join(tmpdir(), 'trailnote-smoke-webkit-'));
+   context = await webkit.launchPersistentContext(profile, { executablePath, viewport });
+  } else {
+   browser = await engines.get(engine).launch({
+    executablePath,
+    ...(engine === 'chromium' ? { args: ['--disable-background-networking'] } : {}),
+   });
+   context = await browser.newContext({ viewport });
+  }
+  const page = await context.newPage();
  const screenshots = process.env.TRAIL_SCREENSHOTS;
  if (screenshots) fs.mkdirSync(screenshots, { recursive: true });
  const errors=[];
@@ -121,6 +140,12 @@ const origin='http://localhost:4173';
  await page.getByRole('button',{name:'Delete observation',exact:true}).click();
  await page.getByRole('heading',{name:/Every journal starts/}).waitFor();
  assert.deepEqual(errors,[]);
- await browser.close();
- console.log('Browser smoke passed: journal/photo persistence, map marker editing, checklist persistence, ranked stats, CSV import, atomic backup restore, 390px layout.');
+ console.log(`Browser smoke passed (${engine}): journal/photo persistence, map marker editing, checklist persistence, ranked stats, CSV import, atomic backup restore, 390px layout.`);
+ } finally {
+  try { await context?.close(); }
+  finally {
+   try { await browser?.close(); }
+   finally { if (profile) fs.rmSync(profile, { recursive: true, force: true, maxRetries: 2 }); }
+  }
+ }
 })().catch(error=>{console.error(error);process.exit(1)});
