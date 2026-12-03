@@ -20,6 +20,10 @@ npm run preview
 
 Use a consistent URL, including its port: a different browser profile, device, or origin opens a separate journal. Clearing site data removes that browser’s journal. There is no cloud sync; make backups before moving devices or clearing browser data.
 
+## Use TrailNote offline
+
+Open the production build once while online and wait for **Ready to use offline** in the footer. Offline reloads, photo writing, maps, checklists, stats and data downloads can then work on that same origin. Use HTTPS or localhost; `npm run dev` intentionally does not register an offline worker. Keep the published files together and do not delete an older deployment's hashed assets while an update is in progress. An update waits for all TrailNote tabs to close rather than reloading a form with unsaved changes. Site data and cached app files are still subject to browser storage limits.
+
 ## Take your data with you
 
 - **Full JSON backup:** effective up to 128 MiB (including Base64 photo data), 10,000 observations and 1,000 checklists per file. Includes exact coordinates, original photo bytes and active and archived checklists. Keep the file private if it contains sensitive locations or original photo metadata. Restore previews the file and replaces existing personal records and lists together only after explicit confirmation.
@@ -45,6 +49,6 @@ npx playwright install chromium
 npm run test:browser
 ```
 
-Set `CHROME_PATH` to use an already installed Chromium or Chrome Headless Shell binary. See [acceptance checks](docs/QA.md) for coverage and remaining checks.
+Set `CHROME_PATH` to use an already installed Chromium or Chrome Headless Shell binary. The suite runs both the main workflows and a production offline/update check on a localhost subpath. See [acceptance checks](docs/QA.md) for keyboard, storage-failure and remaining device checks.
 
 The basemap is based on public-domain Natural Earth data. See [data provenance](public/map-license.txt). The field map is a context view, not a navigation aid.

@@ -38,3 +38,7 @@ Optional overrides: `TRAILNOTE_URL`, `CHROME_PATH`, `QA_SCREENSHOT_DIR`. The scr
 ### Managed Linux alternative
 
 Chrome Headless Shell is sufficient for this site's acceptance checks. It does not need a signed-in Chrome profile. Download the matching official Chrome for Testing “chrome-headless-shell-linux64” artifact when standard Chromium cannot launch; use its executable as CHROME_PATH. Start Vite preview and Playwright in the **same shell invocation** if separate terminal commands have separate loopback networking contexts. The downloaded browser is an execution dependency, not a TrailNote dependency.
+
+## Keyboard and storage-failure regression
+
+Run `scripts/qa-accessibility-journal.mjs` against the built preview with the same Playwright and browser environment variables as the journal smoke. It uses synthetic data and checks keyboard-only journal flow and workspace navigation at desktop, 390px, and 320px: skip link, combobox arrow selection, cancel/discard, delete confirmation, focus confinement/return, and search. The fixtures inject IndexedDB access denial, quota failure, and transaction aborts through Chromium's actual browser interfaces. An error must retain the draft or previously saved record, must not announce success, and must allow a safe retry. These tests do not substitute for physical iOS/Safari, real operating-system disk exhaustion, or assistive-technology walkthrough.

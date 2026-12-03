@@ -177,3 +177,12 @@ p, h1, h2, h3 { margin: 0; }
   .search-box, .sort-box { padding-inline: 7px; gap: 4px; }
   .field-grid { grid-template-columns: 1fr; }
 }
+
+.editor-confirm { width: min(90vw, 445px); max-height: 87dvh; padding: 20px; border: 1px solid var(--border); border-radius: 13px; background: var(--paper); color: var(--ink); }
+.editor-confirm::backdrop { background: #142b25a6; }
+.editor-confirm h3 { font-size: 19px; line-height: 1.35; }
+.editor-confirm > p { margin-block: 10px; line-height: 1.5; }
+.editor-confirm .inline-actions { flex-wrap: wrap; margin-top: 14px; }
+.editor [role=alert]:focus { outline: 2px solid #94614c; outline-offset: 2px; }
+.storage-recovery { margin-block: 16px; justify-items: center; }
+.storage-recovery button { margin-top: 10px; }

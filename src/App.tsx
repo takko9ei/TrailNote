@@ -28,6 +28,23 @@ function WorkspaceNav({ view, className }: { view: View; className: string }) {
   </nav>
 }
 
+function OfflineStatus() {
+  const read = () => ({
+    state: document.documentElement.dataset.trailnoteOffline,
+    waiting: document.documentElement.dataset.trailnoteUpdate === 'waiting',
+  })
+  const [offline, setOffline] = useState(read)
+  useEffect(() => {
+    const refresh = () => setOffline(read())
+    document.addEventListener('trailnote:offline', refresh)
+    refresh()
+    return () => document.removeEventListener('trailnote:offline', refresh)
+  }, [])
+  if (!offline.state) return null
+  return <span>{offline.waiting ? 'Update ready. Save your work, then close all TrailNote tabs.' :
+    offline.state === 'ready' ? 'Ready to use offline' : offline.state === 'installing' ? 'Preparing offline access…' : 'Offline access unavailable'}</span>
+}
+
 const shortDate = new Intl.DateTimeFormat(undefined, { month: 'short', day: 'numeric', year: 'numeric' })
 const timeFormat = new Intl.DateTimeFormat(undefined, { hour: 'numeric', minute: '2-digit' })
 
@@ -91,23 +108,47 @@ function ObservationCard({ row, onEdit }: { row: Observation; onEdit: () => void
 
 type JournalChange = { saved: Observation } | { deleted: string }
 
+function storageProblem(cause: unknown, action: 'save' | 'delete') {
+  const name = cause && typeof cause === 'object' && 'name' in cause ? cause.name : undefined
+  const lead = action === 'save' ? 'Observation not saved. Your draft is still open.' : 'Observation not deleted.'
+  if (name === 'QuotaExceededError') return lead + ' Browser storage is full. Free space or remove an attachment, then try again.'
+  if (name === 'SecurityError' || name === 'InvalidStateError') return lead + ' Allow this site to store data, then try again.'
+  return lead + ' The browser could not finish the storage operation. Try again.'
+}
+
 function ObservationEditor({ row, onClose, onChanged }: { row?: Observation; onClose: () => void; onChanged: (change: JournalChange) => void }) {
   const dialog = useRef<HTMLDialogElement>(null)
+  const confirmationDialog = useRef<HTMLDialogElement>(null)
+  const speciesInput = useRef<HTMLInputElement>(null)
+  const errorText = useRef<HTMLParagraphElement>(null)
+  const writing = useRef(false)
   const [species, setSpecies] = useState(row?.species ?? '')
   const [photos, setPhotos] = useState<Photo[]>(row?.photos ?? [])
   const [suggestionsOpen, setSuggestionsOpen] = useState(false)
   const [error, setError] = useState('')
   const [busy, setBusy] = useState(false)
-  const [confirmDelete, setConfirmDelete] = useState(false)
   const [dirty, setDirty] = useState(false)
-  const [confirmClose, setConfirmClose] = useState(false)
+  const [confirmation, setConfirmation] = useState<'discard' | 'delete'>()
   const [activeSuggestion, setActiveSuggestion] = useState(-1)
   const suggestions = useMemo(() => findTaxa(species), [species])
   const showSuggestions = suggestionsOpen && suggestions.length > 0
-  useEffect(() => { const element = dialog.current; element?.showModal(); return () => element?.close() }, [])
+  useEffect(() => {
+    const element = dialog.current
+    element?.showModal()
+    speciesInput.current?.focus({ preventScroll: true })
+    return () => element?.close()
+  }, [])
+  useEffect(() => {
+    const element = confirmationDialog.current
+    if (confirmation && !element?.open) element?.showModal()
+    if (!confirmation && element?.open) element.close()
+    return () => { if (element?.open) element.close() }
+  }, [confirmation])
+  useEffect(() => { if (error) errorText.current?.focus() }, [error])
+  function closeConfirmation() { if (!writing.current) { setConfirmation(undefined); setError('') } }
   function requestClose() {
-    if (busy) return
-    if (dirty) setConfirmClose(true)
+    if (writing.current) return
+    if (dirty) { setError(''); setConfirmation('discard') }
     else onClose()
   }
   function chooseTaxon(name: string) {
@@ -115,8 +156,8 @@ function ObservationEditor({ row, onClose, onChanged }: { row?: Observation; onC
   }
   async function save(event: FormEvent<HTMLFormElement>) {
     event.preventDefault()
-    if (busy) return
-    setError(''); setBusy(true)
+    if (writing.current || confirmation) return
+    writing.current = true; setError(''); setBusy(true)
     const data = new FormData(event.currentTarget)
     const get = (key: string) => String(data.get(key) ?? '')
     try {
@@ -126,23 +167,24 @@ function ObservationEditor({ row, onClose, onChanged }: { row?: Observation; onC
         species, observedAt: get('date'), place: get('place'), count: Number(get('count')),
         notes: get('notes'), photos, coordinates: lat && lng ? { lat: Number(lat), lng: Number(lng) } : undefined,
       }, row)
-      await db.observations.put(item)
+      try { await db.observations.put(item) }
+      catch (cause) { setError(storageProblem(cause, 'save')); return }
       onChanged({ saved: item })
       onClose()
     } catch (cause) {
       setError(cause instanceof Error ? cause.message : 'Could not save this observation.')
-    } finally { setBusy(false) }
+    } finally { writing.current = false; setBusy(false) }
   }
   async function remove() {
-    if (!row || busy) return
-    setError(''); setBusy(true)
+    if (!row || writing.current) return
+    writing.current = true; setError(''); setBusy(true)
     try {
       await db.observations.delete(row.id)
       onChanged({ deleted: row.id })
       onClose()
     } catch (cause) {
-      setError(cause instanceof Error ? cause.message : 'Could not delete this observation.')
-    } finally { setBusy(false) }
+      setError(storageProblem(cause, 'delete'))
+    } finally { writing.current = false; setBusy(false) }
   }
   return <dialog ref={dialog} className="editor" aria-labelledby="editor-title" onCancel={event => { event.preventDefault(); requestClose() }}>
     <div className="editor-heading"><div><span className="eyebrow"><Feather aria-hidden size={14} /> IN THE FIELD</span><h2 id="editor-title">{row ? 'Edit observation' : 'New observation'}</h2></div>
@@ -151,13 +193,19 @@ function ObservationEditor({ row, onClose, onChanged }: { row?: Observation; onC
       <fieldset disabled={busy} className="editor-fields">
         <div className="species-field">
           <label htmlFor="species">Species <span aria-hidden>*</span></label>
-          <input id="species" name="species" role="combobox" aria-autocomplete="list" aria-expanded={showSuggestions} aria-controls="species-options"
+          <input ref={speciesInput} id="species" name="species" role="combobox" aria-autocomplete="list" aria-expanded={showSuggestions} aria-controls="species-options"
             aria-activedescendant={showSuggestions && activeSuggestion >= 0 ? `taxon-${activeSuggestion}` : undefined}
             required maxLength={160} autoComplete="off" placeholder="e.g. Kingfisher, カワセミ, or an unknown bird"
-            value={species} onFocus={() => setSuggestionsOpen(true)} onBlur={() => setSuggestionsOpen(false)}
+            value={species} onBlur={() => setSuggestionsOpen(false)}
             onChange={event => { setSpecies(event.target.value); setSuggestionsOpen(true); setActiveSuggestion(-1) }}
             onKeyDown={event => {
-              if (!showSuggestions) return
+              if (!showSuggestions) {
+                if (suggestions.length && (event.key === 'ArrowDown' || event.key === 'ArrowUp')) {
+                  event.preventDefault(); setSuggestionsOpen(true)
+                  setActiveSuggestion(event.key === 'ArrowDown' ? 0 : suggestions.length - 1)
+                }
+                return
+              }
               if (event.key === 'ArrowDown' || event.key === 'ArrowUp') { event.preventDefault(); const direction = event.key === 'ArrowDown' ? 1 : -1; setActiveSuggestion(index => index < 0 ? (direction > 0 ? 0 : suggestions.length - 1) : (index + direction + suggestions.length) % suggestions.length) }
               if (event.key === 'Enter' && activeSuggestion >= 0) { event.preventDefault(); chooseTaxon(suggestions[activeSuggestion].common) }
               if (event.key === 'Escape') { event.preventDefault(); setSuggestionsOpen(false); setActiveSuggestion(-1) }
@@ -190,10 +238,20 @@ function ObservationEditor({ row, onClose, onChanged }: { row?: Observation; onC
           {photos.length > 0 && <div className="photo-tray">{photos.map(photo => <div className="photo-tile" key={photo.id}><PhotoView photo={photo} alt={photo.name}/><button type="button" className="icon-button" aria-label={`Remove ${photo.name}`} onClick={() => { setPhotos(existing => existing.filter(item => item.id !== photo.id)); setDirty(true) }}><X size={13} aria-hidden /></button></div>)}</div>}
         </div>
       </fieldset>
-      {error && <p role="alert" className="notice error">{error}</p>}
-      {confirmClose && <div className="notice"><strong>Discard unsaved changes?</strong><div className="inline-actions"><button type="button" className="secondary" onClick={() => setConfirmClose(false)}>Keep editing</button><button type="button" className="danger" onClick={onClose}>Discard</button></div></div>}
-      {confirmDelete && <div className="notice"><strong>Permanently delete this observation and its photos?</strong><div className="inline-actions"><button type="button" className="secondary" onClick={() => setConfirmDelete(false)}>Keep observation</button><button type="button" className="danger" disabled={busy} onClick={() => void remove()}>Delete observation</button></div></div>}
-      <div className="editor-footer">{row && <button type="button" className="text-danger" disabled={busy} onClick={() => setConfirmDelete(true)}>Delete</button>}<div className="inline-actions"><button type="button" className="secondary" onClick={requestClose}>Cancel</button><button type="submit" className="primary" disabled={busy}>{busy ? 'Working…' : 'Save observation'}</button></div></div>
+      {error && !confirmation && <p role="alert" tabIndex={-1} ref={errorText} className="notice error">{error}</p>}
+      <div className="editor-footer">{row && <button type="button" className="text-danger" disabled={busy} onClick={() => { setError(''); setConfirmation('delete') }}>Delete</button>}<div className="inline-actions"><button type="button" className="secondary" onClick={requestClose}>Cancel</button><button type="submit" className="primary" disabled={busy}>{busy ? 'Working…' : 'Save observation'}</button></div></div>
+      <dialog ref={confirmationDialog} role="alertdialog" aria-labelledby="editor-confirm-title" aria-describedby="editor-confirm-description" className="editor-confirm"
+        onCancel={event => { event.preventDefault(); event.stopPropagation(); closeConfirmation() }}>
+        {confirmation && <>
+          <h3 id="editor-confirm-title">{confirmation === 'discard' ? 'Discard unsaved changes?' : 'Permanently delete this observation and its photos?'}</h3>
+          <p id="editor-confirm-description">{confirmation === 'discard' ? 'Any edits since the last save will be lost.' : 'Deleting this observation cannot be undone here.'}</p>
+          {error && <p role="alert" tabIndex={-1} ref={errorText} className="notice error">{error}</p>}
+          <div className="inline-actions">
+            <button type="button" className="secondary" autoFocus disabled={busy} onClick={closeConfirmation}>{confirmation === 'discard' ? 'Keep editing' : 'Keep observation'}</button>
+            <button type="button" className="danger" disabled={busy} onClick={confirmation === 'discard' ? onClose : () => void remove()}>{confirmation === 'discard' ? 'Discard' : 'Delete observation'}</button>
+          </div>
+        </>}
+      </dialog>
     </form>
   </dialog>
 }
@@ -203,6 +261,8 @@ export default function App() {
   const [rows, setRows] = useState<Observation[]>([])
   const [loading, setLoading] = useState(true)
   const [storageError, setStorageError] = useState('')
+  const [journalError, setJournalError] = useState('')
+  const [storageRetry, setStorageRetry] = useState(0)
   const [editor, setEditor] = useState<{ row?: Observation } | null>(null)
   const [search, setSearch] = useState('')
   const [sort, setSort] = useState<SortOrder>('newest')
@@ -211,6 +271,21 @@ export default function App() {
   const [announce, setAnnounce] = useState('')
   const [loadedDemo, setLoadedDemo] = useState(false)
   const searchRef = useRef<HTMLInputElement>(null)
+  const topAddRef = useRef<HTMLButtonElement>(null)
+  const editorTrigger = useRef<HTMLElement | null>(null)
+  function openEditor(row?: Observation) {
+    editorTrigger.current = document.activeElement instanceof HTMLElement ? document.activeElement : null
+    setEditor({ row })
+  }
+  function closeEditor() {
+    setEditor(null)
+    window.requestAnimationFrame(() => {
+      const trigger = editorTrigger.current
+      const fallback = topAddRef.current
+      if (trigger?.isConnected && trigger !== document.body && !trigger.matches(':disabled')) trigger.focus({ preventScroll: true })
+      else fallback?.focus({ preventScroll: true })
+    })
+  }
   useEffect(() => {
     const navigate = () => {
       const next = readView()
@@ -224,20 +299,30 @@ export default function App() {
   async function refresh() { setRows(await loadJournal()); setStorageError('') }
   useEffect(() => {
     let active = true
-    loadJournal().then(result => { if (active) setRows(result) }).catch(() => {
+    // Dexie retains a failed implicit open. A deliberate retry must open explicitly.
+    const opening = storageRetry ? db.open().then(() => loadJournal()) : loadJournal()
+    opening.then(result => {
+      if (active) {
+        setRows(result); setStorageError('')
+        if (storageRetry) window.requestAnimationFrame(() => topAddRef.current?.focus({ preventScroll: true }))
+      }
+    }).catch(() => {
       if (active) setStorageError('Your browser could not open local storage. Check that this site can store data, then reload.')
     }).finally(() => { if (active) setLoading(false) })
     return () => { active = false }
-  }, [])
+  }, [storageRetry])
   async function samples(remove = false) {
-    setSampleBusy(true); setAnnounce('')
+    setSampleBusy(true); setAnnounce(''); setJournalError('')
+    let changed = false
     try {
       if (remove) await removeExamples()
       else { await seedExamples(); setShowSamples(true); setLoadedDemo(true) }
+      changed = true
       await refresh()
       setAnnounce(remove ? 'Sample observations removed.' : 'Three sample observations added.')
     } catch {
-      setStorageError('TrailNote could not change sample records. Your journal has not been intentionally modified.')
+      setJournalError(changed ? 'Sample records changed, but the journal view could not refresh. Reload TrailNote to see the current records.' :
+        'TrailNote could not change sample records. Try again; your personal entries are unaffected.')
     } finally { setSampleBusy(false) }
   }
 
@@ -257,10 +342,14 @@ export default function App() {
     </aside>
     <main className="main" id="main-content" tabIndex={-1}>
       <div className="topbar"><div className="mobile-brand"><Brand /></div><p className="crumb"><Compass size={16} aria-hidden /> {view === 'journal' ? 'Field journal' : view === 'map' ? 'Observation map' : views.find(item => item.id === view)?.title} <span>/</span> {dateLabel}</p>
-        <button className="primary top-add" type="button" disabled={loading || !!storageError} onClick={() => setEditor({})}><Plus size={19} aria-hidden /> <span>New observation</span></button>
+        <button ref={topAddRef} className="primary top-add" type="button" disabled={loading || !!storageError} onClick={() => openEditor()}><Plus size={19} aria-hidden /> <span>New observation</span></button>
       </div>
       <WorkspaceNav view={view} className="workspace-nav mobile-workspace" />
-      {view === 'journal' && <>
+      {storageError && <div className="empty-state storage-recovery" role="alert">
+        <h2>Local storage is unavailable</h2><p>{storageError}</p>
+        <button type="button" className="secondary" onClick={() => { setLoading(true); setStorageError(''); setStorageRetry(count => count + 1) }}>Retry local storage</button>
+      </div>}
+      {!storageError && view === 'journal' && <>
       <section className="hero" aria-labelledby="page-title">
         <FieldIllustration />
         <div className="hero-copy"><span className="eyebrow"><Sprout size={16} aria-hidden /> A FIELD JOURNAL FOR THE CURIOUS</span>
@@ -277,27 +366,30 @@ export default function App() {
           <label className="search-box"><Search size={18} aria-hidden /><span className="sr-only">Search observations</span><input ref={searchRef} type="search" placeholder="Species, places, notes…" value={search} onChange={event => setSearch(event.target.value)} /></label>
           <label className="sort-box"><ArrowDownWideNarrow size={18} aria-hidden /><span className="sr-only">Sort observations</span><select value={sort} onChange={event => setSort(event.target.value as SortOrder)}><option value="newest">Newest first</option><option value="oldest">Oldest first</option><option value="species">Species A–Z</option></select></label>
         </div>
-        {storageError && <p className="notice error" role="alert">{storageError}</p>}
+        {journalError && <p className="notice error" role="alert">{journalError}</p>}
         <p className="sr-only" aria-live="polite">{announce}</p>
-        {loading ? <div className="empty-state" role="status">Opening your field journal…</div> : visible.length ? <div className="observation-list">{visible.map(row => <ObservationCard key={row.id} row={row} onEdit={() => setEditor({row})} />)}</div> :
+        {loading ? <div className="empty-state" role="status">Opening your field journal…</div> : visible.length ? <div className="observation-list">{visible.map(row => <ObservationCard key={row.id} row={row} onEdit={() => openEditor(row)} />)}</div> :
           <div className="empty-state"><span className="empty-icon"><Bird size={26} aria-hidden /></span>
           <h3>{search ? 'Nothing in this patch' : 'Every journal starts with a sighting.'}</h3>
           <p>{search ? 'Try another species, place, or word from your notes.' : 'A bird outside the window, a flower on your walk, a first visit to a new trail.'}</p>
           <div className="inline-actions">{search ? <button className="secondary" onClick={() => { setSearch(''); searchRef.current?.focus() }}>Clear search</button> :
-            <button className="primary" disabled={!!storageError} onClick={() => setEditor({})}><Plus size={17} aria-hidden /> Add a sighting</button>}
+            <button className="primary" disabled={!!storageError} onClick={() => openEditor()}><Plus size={17} aria-hidden /> Add a sighting</button>}
           {!search && !hasExamples && <button className="plain-button" disabled={sampleBusy || !!storageError} onClick={() => void samples()}>Try sample entries</button>}</div></div>}
         {hasExamples && <div className="sample-banner"><p><strong>Sample records are not counted in your journal stats.</strong> {loadedDemo ? 'These are fictional sightings.' : ''}</p><div><button className="plain-button" onClick={() => setShowSamples(!showSamples)}>{showSamples ? 'Hide samples' : 'Show samples'}</button> <button className="plain-button" disabled={sampleBusy} onClick={() => void samples(true)}>Remove samples</button></div></div>}
       </section>
       </>}
-      <Suspense fallback={<p className="notice" role="status">Opening workspace…</p>}>
-        {view === 'map' && <MapView rows={personal} onObservation={(row) => setEditor({ row })} />}
+      {!storageError && loading && view !== 'journal' && <p className="notice" role="status">Opening your field journal…</p>}
+      {!storageError && !loading && <Suspense fallback={<p className="notice" role="status">Opening workspace…</p>}>
+        {view === 'map' && <MapView rows={personal} onObservation={(row) => openEditor(row)} />}
         {view === 'lists' && <ChecklistView observations={personal} />}
         {view === 'stats' && <StatsView observations={personal} />}
         {view === 'data' && <DataView onChanged={refresh} />}
-      </Suspense>
-      <footer className="main-footer"><span><ShieldCheck size={16} aria-hidden /> Stored on this device</span><span>{uniqueTouched ? `${uniqueTouched} species noticed so far` : 'Made for paying attention.'}</span></footer>
+      </Suspense>}
+      <footer className="main-footer"><span><ShieldCheck size={16} aria-hidden /> {storageError ? 'Local storage unavailable' : loading ? 'Checking local storage…' : 'Stored on this device'}</span>
+        <OfflineStatus />
+        {!storageError && !loading && <span>{uniqueTouched ? `${uniqueTouched} species noticed so far` : 'Made for paying attention.'}</span>}</footer>
     </main>
-    {editor && <ObservationEditor row={editor.row} onClose={() => setEditor(null)} onChanged={change => {
+    {editor && <ObservationEditor row={editor.row} onClose={closeEditor} onChanged={change => {
       setRows(existing => 'saved' in change ? [...existing.filter(item => item.id !== change.saved.id), change.saved] : existing.filter(item => item.id !== change.deleted))
       setAnnounce('saved' in change ? 'Observation saved.' : 'Observation deleted.')
     }} />}
