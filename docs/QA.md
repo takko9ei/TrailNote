@@ -1,0 +1,40 @@
+# TrailNote release acceptance
+
+Record PASS / FAIL / NOT RUN, the tested commit, device/browser, and evidence for each relevant gate in the project progress log. Synthetic records only; never use real user locations or photos to exercise QA. A checked automated test is not a claim of testing physical devices.
+
+## Day 1: journal (P0)
+
+| Check | Procedure and expected result |
+| --- | --- |
+| Fresh data and examples | New browser profile starts empty. Adding sample records requires a click, is idempotent, does not change personal metrics, and removal does not erase a personal record. |
+| Full create/edit/delete loop | At 1440×900 and 390×844, create a record with species, local time, count, a place, coordinates, a Unicode multiline note and two synthetic images. Reload and open it. Change only the place and remove one photo, save and reload. Verify the other fields/photo survive, there is exactly one record, and delete requires a second action. Reload and verify deletion. |
+| Validation and recovery | Submit blank/whitespace-only species, clear time, try count 0, 1.5 and above maximum, and try only one coordinate/out-of-range values. Show a specific message and preserve an editable draft; accept (0, 0). Cancel a dirty form; confirm Keep editing and then Discard separately. Simulate persistence denied/quota full; never report false success or replace an existing saved record. |
+| Photos | Upload JPEG, PNG, and an iPhone-origin HEIC sample; unsupported device/format gets a clear fallback with the original preserved. Reject 0-byte, oversize, unsupported types, and >6 attachments without erasing already selected files. Verify photo rendering and stored bytes after reload. |
+| Time | Use a Tokyo-configured browser; save 23:55 near a date boundary, reload, edit, and compare the displayed local date/time. Also run in a DST zone; document handling of spring gaps and fall overlaps. |
+| Search and keyboard | One phrase matching place and notes should find the expected record. Try accent variants and search miss to expose Clear search. In species selection, test English/Japanese/Chinese/scientific names and a custom species. Exercise Tab, Shift+Tab, arrow keys, Enter and Escape. Check focus does not escape the modal and returns to the launching control on close. |
+| Mobile fit | On 390px and 320px screens, exercise real input focus and the on-screen keyboard; verify Save and Cancel can be reached, no sideways scrolling, usable touch targets, long species names wrap, and newest sort still works. Test Safari on iOS when available. |
+| Privacy | Inspect actual network requests from a clean browser through CRUD, photo preview and coordinate entry. No third-party requests with core features and no location permission dialog on initial load. No journal, coordinate, note, photo or EXIF data in a remote request. A denied optional permission must not prevent manual entry. |
+
+## Next milestones
+
+| Area | Release gate |
+| --- | --- |
+| Map | Records with coordinates appear at correct positions; include (0, 0), high latitudes, antimeridian and duplicate points. Records without coordinates still appear in the journal. Keyboard/list alternative opens the same item. With network offline or any optional basemap disabled, pins and accessible place labels remain useful. External basemap requires explicit opt-in, clear attribution, no sending record contents, and an explanation that tile requests reveal approximate viewed area. |
+| Lists and stats | Create/rename/delete a checklist and toggle items one at a time. Observation editing/deletion updates recorded status, metrics and filter result; checklist deletion does not erase journal data. Validate unique taxa vs unique records vs sum of counts using small hand-calculated fixtures, mixed case/aliases, dates across New Year, optional places and no sample record leakage. |
+| Complete backup | Export records, original photo bytes, checklist contents and catalog overrides into the supported backup. Restore into a second clean profile, compare all fields and photo SHA-256. Preview counts first; cancellation or one malformed record leaves all prior data unchanged. Test duplicate IDs, unsupported backup versions, interrupted imports, full quota, and no object URL persisted in a portable file. |
+| CSV | Round-trip edits with UTF-8, BOM, Japanese/Chinese, commas, quotes, CRLF and embedded newlines. Confirm invalid rows report their row number, duplicate reimport behavior is deterministic, and spreadsheet-formula-leading cells cannot be executed on export. Explain which data CSV does not preserve and link users to full backup. |
+| Release | Fresh checkout and documented dependency install, type check, test and production build. Start the built app, run desktop and 390px browser smoke, then inspect keyboard/Safari manually. Record version, commit, known limitations and evidence. No paid services or user records in fixtures. |
+
+## Running the Day 1 smoke
+
+From an environment that can start Chromium, install Playwright separately (or use an existing installation). Run `npm run build` and `npm run preview -- --host 127.0.0.1`, then:
+
+```sh
+PLAYWRIGHT_MODULE=/path/to/playwright/index.mjs node scripts/qa-journal.mjs
+```
+
+Optional overrides: `TRAILNOTE_URL`, `CHROME_PATH`, `QA_SCREENSHOT_DIR`. The script opens a fresh Chromium context per viewport and uses no personal data. An engine launch restriction, absent browser binary, or preview server failure is NOT RUN, not an app failure. For the managed cloud, use a purpose-built browser preview if it can reach the test build, or GitHub Actions with an isolated Playwright Chromium installation; a local desktop is optional, not required by TrailNote.
+
+### Managed Linux alternative
+
+Chrome Headless Shell is sufficient for this site's acceptance checks. It does not need a signed-in Chrome profile. Download the matching official Chrome for Testing “chrome-headless-shell-linux64” artifact when standard Chromium cannot launch; use its executable as CHROME_PATH. Start Vite preview and Playwright in the **same shell invocation** if separate terminal commands have separate loopback networking contexts. The downloaded browser is an execution dependency, not a TrailNote dependency.
