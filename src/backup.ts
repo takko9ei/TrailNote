@@ -12,7 +12,32 @@ const photoExt = /\.(?:jpe?g|png|webp|gif|avif|heic|heif)$/i
 const base64Syntax = /^[A-Za-z0-9+/]+={0,2}$/
 
 interface PortablePhoto { id: string; name: string; mime: string; base64: string }
-type PortableObservation = Omit<Observation, 'photos' | 'demo'> & { photos: PortablePhoto[] }
+export interface BackupSize {
+  encodedBytes: number
+  photoBytes: number
+  photoCount: number
+  observationCount: number
+  checklistCount: number
+  fits: boolean
+}
+
+const sizeNumber = new Intl.NumberFormat(undefined, { maximumFractionDigits: 2 })
+export function formatBackupBytes(bytes: number): string {
+  if (bytes < 1024) return `${sizeNumber.format(bytes)} bytes`
+  const unit = bytes < 1024 * 1024 ? 'KiB' : 'MiB'
+  return `${sizeNumber.format(bytes / (unit === 'KiB' ? 1024 : 1024 * 1024))} ${unit} (${sizeNumber.format(bytes)} bytes)`
+}
+export function backupSizeSummary(size: BackupSize): string {
+  return `Full backup size: ${formatBackupBytes(size.encodedBytes)}. Includes ${size.observationCount} observations, ${size.checklistCount} checklists, and ${size.photoCount} original photos (${formatBackupBytes(size.photoBytes)} before encoding).`
+}
+export class BackupLimitError extends Error {
+  constructor(public readonly size: BackupSize) {
+    super(`This full backup exceeds TrailNote’s ${size.encodedBytes > MAX_BACKUP_BYTES
+      ? '128 MiB limit for one JSON backup'
+      : 'limit of 10,000 observations or 1,000 checklists per backup'}. ${backupSizeSummary(size)} No records changed. Keep the journal on this device and keep any existing backups. You can download a CSV of the observations, but it does not include original photos or checklists.`)
+    this.name = 'BackupLimitError'
+  }
+}
 
 export interface BackupPreview {
   exportedAt: string
@@ -107,29 +132,71 @@ function assertUnique<T>(rows: T[], key: (row: T) => string, label: string) {
   if (new Set(rows.map(key)).size !== rows.length) throw new Error(`Duplicate ${label} in backup.`)
 }
 
-/** Read a consistent journal/checklist snapshot and return a portable personal-only JSON file. */
-export async function exportBackup(database: TrailDatabase = db): Promise<Blob> {
+async function planBackup(database: TrailDatabase, retainParts: boolean) {
   const [personal, checklists] = await database.transaction('r', database.observations, database.checklists, async () => [
     (await database.observations.toArray()).filter(row => !row.demo), await database.checklists.toArray(),
   ] as const)
-  if (personal.length > MAX_BACKUP_OBSERVATIONS || checklists.length > MAX_BACKUP_CHECKLISTS) throw new Error('This journal is larger than one portable backup can hold.')
-  const photoBytes = personal.reduce((sum, row) => sum + row.photos.reduce((size, photo) => size + photo.blob.size, 0), 0)
-  if (photoBytes * 4 / 3 > MAX_BACKUP_BYTES) throw new Error('The original photos exceed the 128 MiB backup limit.')
-  const observations: PortableObservation[] = []
-  for (const row of personal) {
-    const photos: PortablePhoto[] = []
+  const encoder = new TextEncoder()
+  const parts: (string | Blob)[] = []
+  let encodedBytes = 0, photoCount = 0, photoBytes = 0
+  let keep = retainParts && personal.length <= MAX_BACKUP_OBSERVATIONS && checklists.length <= MAX_BACKUP_CHECKLISTS
+  function measure(part: string | Blob, bytes: number) {
+    encodedBytes += bytes
+    if (!keep) return
+    if (encodedBytes > MAX_BACKUP_BYTES) { keep = false; parts.length = 0 }
+    else parts.push(part)
+  }
+  const text = (part: string) => measure(part, encoder.encode(part).byteLength)
+  const header = JSON.stringify({ format: BACKUP_FORMAT, version: BACKUP_VERSION, exportedAt: new Date().toISOString() })
+  text(header.slice(0, -1) + ',"observations":[')
+  for (const [i, row] of personal.entries()) {
+    if (i) text(',')
     if (row.photos.length > MAX_PHOTOS) throw new Error(`At most ${MAX_PHOTOS} photos are supported on one observation.`)
-    for (const photo of row.photos) {
+    text(JSON.stringify(validateObservationFields(row)).slice(0, -1) + ',"photos":[')
+    for (const [j, photo] of row.photos.entries()) {
+      if (j) text(',')
       const meta = validatePhotoMetadata(photo.id, photo.name, photo.blob.type)
       if (!photo.blob.size || photo.blob.size > MAX_PHOTO_BYTES) throw new Error('A photo must be from 1 byte to 12 MB.')
-      photos.push({ ...meta, base64: encodeBase64(new Uint8Array(await photo.blob.arrayBuffer())) })
+      text(JSON.stringify(meta).slice(0, -1) + ',"base64":"')
+      measure(photo.blob, 4 * Math.ceil(photo.blob.size / 3))
+      photoBytes += photo.blob.size
+      photoCount++
+      text('"}')
     }
-    observations.push({ ...validateObservationFields(row), photos })
+    text(']}')
   }
-  const blob = new Blob([JSON.stringify({
-    format: BACKUP_FORMAT, version: BACKUP_VERSION, exportedAt: new Date().toISOString(), observations, checklists: checklists.map(validateChecklist),
-  })], { type: 'application/json' })
-  if (blob.size > MAX_BACKUP_BYTES) throw new Error('The resulting file exceeds the 128 MiB backup limit.')
+  text('],"checklists":[')
+  for (const [i, list] of checklists.entries()) {
+    if (i) text(',')
+    text(JSON.stringify(validateChecklist(list)))
+  }
+  text(']}')
+  const size: BackupSize = { encodedBytes, photoBytes, photoCount, observationCount: personal.length, checklistCount: checklists.length,
+    fits: encodedBytes <= MAX_BACKUP_BYTES && personal.length <= MAX_BACKUP_OBSERVATIONS && checklists.length <= MAX_BACKUP_CHECKLISTS }
+  return { parts, size }
+}
+
+/** Exact v1 JSON footprint for this snapshot; no photo bytes are read or encoded. */
+export async function inspectBackupSize(database: TrailDatabase = db): Promise<BackupSize> {
+  return (await planBackup(database, false)).size
+}
+
+/** Read a consistent local snapshot, and avoid creating an archive-sized JS string. */
+export async function exportBackup(database: TrailDatabase = db): Promise<Blob> {
+  const { parts, size } = await planBackup(database, true)
+  if (!size.fits) throw new BackupLimitError(size)
+  const output: BlobPart[] = []
+  // Use a multiple of 3 so only the final piece of each photo has Base64 padding.
+  const chunkSize = 768 * 1024
+  for (const part of parts) {
+    if (typeof part === 'string') output.push(part)
+    else for (let start = 0; start < part.size; start += chunkSize) {
+      const slice = part.slice(start, start + chunkSize)
+      output.push(new Blob([encodeBase64(new Uint8Array(await slice.arrayBuffer()))]))
+    }
+  }
+  const blob = new Blob(output, { type: 'application/json' })
+  if (blob.size !== size.encodedBytes) throw new Error('The backup file size did not match the preflight. No file was downloaded.')
   return blob
 }
 

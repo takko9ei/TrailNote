@@ -1,6 +1,6 @@
 import { useEffect, useRef, useState } from 'react'
 import { Archive, Download, FileSpreadsheet, LockKeyhole, Upload } from 'lucide-react'
-import { exportBackup, inspectRestoreTarget, readBackupFile, restoreBackup, type BackupPreview, type RestoreTarget } from './backup'
+import { BackupLimitError, backupSizeSummary, exportBackup, formatBackupBytes, inspectBackupSize, inspectRestoreTarget, readBackupFile, restoreBackup, type BackupPreview, type RestoreTarget } from './backup'
 import { appendCsv, createCsv, exportCsv, readCsvFile, type CsvPreview } from './csv'
 import StorageStatus from './StorageStatus'
 import './data.css'
@@ -95,13 +95,19 @@ export function DataView() {
         <p className="tn-data-tip">Backups may include private places and original photo metadata. Store them somewhere you trust.</p>
         <div className="tn-data-buttons">
           <button type="button" className="primary" disabled={busy} onClick={() => void perform(async () => {
-            download(await exportBackup(), `trailnote-backup-${day()}.json`)
-            setStatus('Backup file prepared for download.')
+            const backup = await exportBackup()
+            download(backup, `trailnote-backup-${day()}.json`)
+            setStatus(`Backup file prepared for download. Full backup size: ${formatBackupBytes(backup.size)}.`)
           })}><Download size={16} aria-hidden /> Download backup</button>
           <label className={`secondary tn-data-file${busy ? ' tn-data-file-disabled' : ''}`}><Upload size={16} aria-hidden /> Open backup<input type="file" disabled={busy} accept=".json,application/json" onChange={event => {
             const input = event.currentTarget; selectFile('backup', input.files?.[0]); input.value = ''
           }} /></label>
         </div>
+        <button type="button" className="plain-button tn-data-template" disabled={busy} onClick={() => void perform(async () => {
+          const size = await inspectBackupSize()
+          if (!size.fits) throw new BackupLimitError(size)
+          setStatus(backupSizeSummary(size))
+        })}>Check backup size</button>
         <small>TrailNote JSON, up to 128 MiB.</small>
       </article>
       <article className="tn-data-card">

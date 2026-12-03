@@ -57,6 +57,10 @@ Run `npm run test:archive` with Chromium. The production UI restores and exports
 
 The scale suite also exercises journal and map pagination and confirms the full archive remains searchable and exportable. At most 24 journal cards and 12 rows per map list should render at once. It checks keyboard paging, last-page deletion and clamping, sort/search reset, and expanded map and pager layout at 320px.
 
+## Photo-heavy backup limit
+
+Run `npm run test:backup-boundary` separately from other browser suites. The opt-in Chromium script uses temporary on-disk fixtures and a 390px viewport to restore and export a 131,982,226-byte file, compare each of eight valid original PNGs by SHA-256, and confirm the estimated byte count matches the file. It rejects an actual 134,221,824-byte file and refuses to export after a further 4 MiB photo takes the journal over the limit; all records survive reload. The fixture was verified on a cloud desktop, not a physical phone. Preparing such an archive takes significant memory; it is not included in the regular smoke script.
+
 ## Original photo preview
 
 Run `npm run test:photo` (optionally with `TRAIL_BROWSER=firefox` or `TRAIL_BROWSER=webkit`). The test uses a valid synthetic PNG, a locally generated, independently decoded 32×24 HEIC, and a deliberately malformed attachment. It verifies keyboard activation and focus return, preserving a draft when a nested photo dialog closes, narrow widths, and exact original downloads for all three files. Lack of an HEIC decoder is allowed only if the fallback message appears and the unmodified original downloads. The offline suite additionally disconnects the server and checks a saved original can still be previewed and downloaded. A real iPhone camera and physical iOS Safari are not covered.
