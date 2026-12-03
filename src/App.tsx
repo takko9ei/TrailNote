@@ -122,6 +122,7 @@ function ObservationEditor({ row, recentPlaces, onClose, onChanged, onConflict }
   const [locating, setLocating] = useState(false)
   const [locationNote, setLocationNote] = useState('')
   const [species, setSpecies] = useState(row?.species ?? '')
+  const [initialDate] = useState(() => localDateTimeValue(row ? new Date(row.observedAt) : undefined))
   const [photos, setPhotos] = useState<Photo[]>(row?.photos ?? [])
   const [suggestionsOpen, setSuggestionsOpen] = useState(false)
   const [error, setError] = useState('')
@@ -203,7 +204,7 @@ function ObservationEditor({ row, recentPlaces, onClose, onChanged, onConflict }
       const lat = get('latitude').trim(), lng = get('longitude').trim()
       if ((!lat && lng) || (lat && !lng)) throw new Error('Enter both latitude and longitude, or leave both blank.')
       const item = buildObservation({
-        species, observedAt: get('date'), place: get('place'), count: Number(get('count')),
+        species, observedAt: row && get('date') === initialDate ? row.observedAt : get('date'), place: get('place'), count: Number(get('count')),
         notes: get('notes'), photos, coordinates: lat && lng ? { lat: Number(lat), lng: Number(lng) } : undefined,
       }, row)
       try { await saveObservation(item, row) }
@@ -257,9 +258,10 @@ function ObservationEditor({ row, recentPlaces, onClose, onChanged, onConflict }
           </ul>
         </div>
         <div className="field-grid">
-          <label>Date and time <span aria-hidden>*</span><input name="date" type="datetime-local" required defaultValue={localDateTimeValue(row ? new Date(row.observedAt) : undefined)} /></label>
+          <label>Date and time <span aria-hidden>*</span><input name="date" type="datetime-local" required defaultValue={initialDate} aria-describedby="editor-date-zone" /></label>
           <label>Count <span aria-hidden>*</span><input name="count" type="number" min={1} max={999999} step={1} required defaultValue={row?.count ?? 1} /></label>
         </div>
+        <small id="editor-date-zone" style={{ color: 'var(--muted)' }}>Times use this device’s time zone. If a new time occurs twice when clocks turn back, TrailNote uses the earlier occurrence.</small>
         <div className="field-place">
           <label>Place<input name="place" maxLength={180} placeholder="Park, trail, or your own place name" value={place} onChange={event => setPlace(event.target.value)} /></label>
           {!!recentPlaces.length && <div className="recent-places" role="group" aria-label="Recent places"><span>Recent places <small>Names only</small></span>

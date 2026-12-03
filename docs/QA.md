@@ -47,6 +47,10 @@ Run `scripts/qa-accessibility-journal.mjs` against the built preview with the sa
 
 Run `npm run test:field` to rebuild and exercise the 390px Chromium touch profile. It tests explicit location requests with granted and denied permissions, use of real journal place names without stored coordinates, persistence, and ignored results after cancellation or manual edit. It uses Playwright synthetic coordinates and does not test a physical GPS sensor or the operating system's permission prompt.
 
+## Observation time and calendar boundaries
+
+Run `npm run test:time` in Chromium. The production workflow imports and saves exact instants in Playwright contexts for `America/New_York` and `Asia/Tokyo`. A notes-only edit in the repeated fall hour preserves the original later occurrence and milliseconds. Newly entered repeated times use the earlier occurrence; nonexistent spring times are rejected without losing the draft. A UTC timestamp on December 31 appears in the coming local year in Tokyo, including in Stats.
+
 ## Cross-engine smoke
 
 The main and offline browser suites accept `TRAIL_BROWSER=chromium|firefox|webkit`. The WebKit runner uses a fresh writable disk profile, then removes it. The cloud Linux WebKit build's ephemeral profiles reject IndexedDB Blob/File writes even in a minimal raw IndexedDB check, so the smoke test deliberately does not use an ephemeral profile. The Linux WPE WebKit result is not an iOS/macOS Safari result.

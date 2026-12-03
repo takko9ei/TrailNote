@@ -27,6 +27,8 @@ The bundled starter catalog includes 149 taxa, with 141 birds and a focus on Jap
 
 Recent places reuse names from personal records, never their coordinates. To add your current position, open **Coordinates** and choose **Use device location** on HTTPS or localhost. TrailNote uses a one-time browser request to fill the fields; the app does not send your coordinates to a server or look up a place name. You can enter coordinates manually, clear them, or leave them blank.
 
+Observation times display in the device’s local time zone. Editing other fields keeps the original moment, including seconds imported from a backup. A newly entered time that occurs twice when the clocks turn back uses the earlier occurrence. TrailNote asks you to change any local time skipped when the clocks move forward.
+
 Long journals show 24 observations per page; search and sorting still use the entire journal. The map displays 12 entries at a time in each sighting list without hiding pins from the map.
 
 Tap a journal thumbnail to open the lead photo, or tap an attachment in the editor to review any original. **Download original** keeps its bytes and metadata unchanged. If the browser cannot display a format such as HEIC, the original remains downloadable. No photo is uploaded or converted.
@@ -68,6 +70,7 @@ For a manual smoke check, record a sighting with a photo and coordinates, reload
 npx playwright install chromium
 npm run test:browser
 npm run test:field
+npm run test:time
 npm run test:photo
 npm run test:durability
 npm run test:concurrency

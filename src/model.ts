@@ -23,12 +23,40 @@ const photoMimeTypes = new Set(['image/jpeg','image/png','image/webp','image/gif
 
 export function localDateTimeValue(date = new Date()): string {
   const pad = (n: number) => String(n).padStart(2, '0')
-  return `${date.getFullYear()}-${pad(date.getMonth() + 1)}-${pad(date.getDate())}T${pad(date.getHours())}:${pad(date.getMinutes())}`
+  return `${String(date.getFullYear()).padStart(4, '0')}-${pad(date.getMonth() + 1)}-${pad(date.getDate())}T${pad(date.getHours())}:${pad(date.getMinutes())}`
+}
+
+function resolveObservationTime(value: string, original?: string): string {
+  // The editor shows minutes. A notes-only edit must not round seconds or change
+  // which occurrence of a repeated local time the original instant referred to.
+  if (original && value === localDateTimeValue(new Date(original))) return original
+  if (original === value && Number.isFinite(Date.parse(value))) return original
+  const wall = /^(\d{4}-\d{2}-\d{2}T\d{2}:\d{2})(?::(\d{2})(?:\.(\d{1,3}))?)?(Z|[+-]\d{2}:?\d{2})?$/i.exec(value)
+  if (!wall || wall[1].startsWith('0000')) throw new Error('Enter a valid date and time.')
+  const [, minute, second = '00', fraction = '', zone] = wall
+  const milliseconds = fraction.padEnd(3, '0')
+  const full = `${minute.toUpperCase()}:${second}.${milliseconds}`
+  // Validate civil calendar fields independently of this device’s time zone.
+  const utc = new Date(`${full}Z`)
+  if (!Number.isFinite(utc.getTime()) || utc.toISOString() !== `${full}Z`) throw new Error('Enter a valid date and time.')
+  if (zone) {
+    const explicit = new Date(full + zone.toUpperCase())
+    if (!Number.isFinite(explicit.getTime())) throw new Error('Enter a valid date and time.')
+    return explicit.toISOString()
+  }
+  // ECMAScript resolves a repeated time to its earlier occurrence. Reject an
+  // automatic forward shift in a gap by comparing all local fields to the input.
+  const local = new Date(full)
+  if (localDateTimeValue(local) !== minute.toUpperCase() || local.getSeconds() !== Number(second) ||
+      local.getMilliseconds() !== Number(milliseconds)) {
+    throw new Error('This local time does not exist because the clocks change. Choose a different time.')
+  }
+  return local.toISOString()
 }
 
 export function buildObservation(input: ObservationDraft, old?: Observation): Observation {
   if (!input.species.trim()) throw new Error('Enter a species or a descriptive name.')
-  if (!Number.isFinite(Date.parse(input.observedAt))) throw new Error('Enter a valid date and time.')
+  const observedAt = resolveObservationTime(input.observedAt, old?.observedAt)
   if (!Number.isSafeInteger(input.count) || input.count < 1 || input.count > 999999) throw new Error('Count must be a whole number from 1 to 999,999.')
   const c = input.coordinates
   if (c && (!Number.isFinite(c.lat) || !Number.isFinite(c.lng) || Math.abs(c.lat) > 90 || Math.abs(c.lng) > 180)) {
@@ -37,7 +65,7 @@ export function buildObservation(input: ObservationDraft, old?: Observation): Ob
   if (input.photos.length > MAX_PHOTOS) throw new Error(`Add at most ${MAX_PHOTOS} photos per observation.`)
   return {
     ...input, id: old?.id ?? crypto.randomUUID(), species: input.species.trim(),
-    observedAt: new Date(input.observedAt).toISOString(), place: input.place.trim(),
+    observedAt, place: input.place.trim(),
     notes: input.notes.trim(), updatedAt: new Date().toISOString(), demo: old?.demo,
   }
 }

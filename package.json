@@ -14,6 +14,7 @@
     "test": "vitest run",
     "test:browser": "npm run build && node tests/browser-smoke.cjs && node tests/offline-browser.cjs",
     "test:field": "npm run build && node tests/field-browser.cjs",
+    "test:time": "npm run build && node tests/time-browser.cjs",
     "test:archive": "npm run build && node tests/archive-scale-browser.cjs",
     "test:backup-boundary": "npm run build && node tests/backup-boundary-browser.cjs",
     "test:photo": "npm run build && node tests/photo-browser.cjs",
