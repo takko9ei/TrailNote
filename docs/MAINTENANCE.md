@@ -45,6 +45,14 @@ The added Chromium regression fails against the previous production build becaus
 
 Reproduced in Data at 390 px: a CSV with two observations differing only in the supplied coordinates reported one new record and one duplicate. The preview and append transaction now apply the same rules: exact pairs still deduplicate, distinct pairs survive, and a matching row without coordinates does not duplicate a stored or same-file precise row. If only a coordinate-free row is already stored, a precise import may add a separate observation rather than editing or discarding either. Full JSON remains the lossless backup. No stored rows, schema, or file format were changed.
 
-Both new tests failed on the previous code and passed with the fix. They cover mixed row order, redacted re-import, and rechecking against newly stored points before writing. Lint, all 52 unit tests, production build, Chromium smoke (both rows appear in the journal before restore), and offline acceptance passed.
+Both new tests failed on the previous code and passed with the fix. They cover mixed row order, redacted re-import, and rechecking against newly stored points before writing. Lint, all 52 unit tests, production build, Chromium smoke (both rows appear in the journal before restore), and offline acceptance passed. [Hosted CI passed](https://github.com/takko9ei/TrailNote/actions/runs/47158694034).
 
 **Next round:** verify hosted CI and address a keyboard accessibility defect reproduced on the production editor at 320 px. With six species suggestions, Arrow Up wraps to the last choice but leaves it 67 px below the visible list while the input stays focused. Keep the active item visible inside the menu without jumping the editor or changing keyboard focus.
+
+### Round 5: keep keyboard suggestions in view (Dec 4, 03:00 JST)
+
+At 320 px, Arrow Up in a six-suggestion result selected the last species while leaving it below the visible menu. The browser now scrolls only that menu when the active option changes. The input retains keyboard focus and the editor does not move. A changed query starts its result list at the top. No changes to search scoring, saved observations, or interactions with the rest of the form.
+
+Added a production browser check that fails on the old build. It verifies wrap in both directions, active option visibility, unchanged editor scroll, retained input focus and Escape to close; the existing multilingual selection and Enter check still run. Lint, 52 unit tests, production build, Chromium smoke and offline checks passed.
+
+**Next round:** ensure GitHub automation passed, then look at keyboard focus after ending an import review. At 390 px pressing Enter on either Cancel preview or Import in the CSV review returned focus to the document body. Verify recovery for both CSV and backup flows without changing any data-operation safeguards.

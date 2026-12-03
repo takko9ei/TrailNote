@@ -1,4 +1,4 @@
-import { lazy, Suspense, useEffect, useMemo, useRef, useState, type FormEvent } from 'react'
+import { lazy, Suspense, useEffect, useLayoutEffect, useMemo, useRef, useState, type FormEvent } from 'react'
 import { liveQuery } from 'dexie'
 import { Archive, ArrowDownWideNarrow, Binoculars, Bird, BookOpen, Camera, ChartNoAxesColumnIncreasing, ChevronDown, ChevronLeft, ChevronRight, Compass, Crosshair, Feather, Footprints, Leaf, ListChecks, Map as MapIcon, MapPin, Plus, Search, ShieldCheck, Sprout, X } from 'lucide-react'
 import { db, deleteObservation, loadJournal, ObservationConflict, removeExamples, saveObservation, seedExamples } from './db'
@@ -113,6 +113,7 @@ function ObservationEditor({ row, recentPlaces, onClose, onChanged, onConflict }
   const dialog = useRef<HTMLDialogElement>(null)
   const confirmationDialog = useRef<HTMLDialogElement>(null)
   const speciesInput = useRef<HTMLInputElement>(null)
+  const speciesOptions = useRef<HTMLUListElement>(null)
   const errorText = useRef<HTMLParagraphElement>(null)
   const writing = useRef(false)
   const cancelDeviceRequest = useRef<(() => void) | undefined>(undefined)
@@ -133,6 +134,19 @@ function ObservationEditor({ row, recentPlaces, onClose, onChanged, onConflict }
   const [activeSuggestion, setActiveSuggestion] = useState(-1)
   const suggestions = useMemo(() => findTaxa(species), [species])
   const showSuggestions = suggestionsOpen && suggestions.length > 0
+  useLayoutEffect(() => {
+    const list = speciesOptions.current
+    if (!showSuggestions || !list) return
+    if (activeSuggestion < 0) { list.scrollTop = 0; return }
+    const option = list.children.item(activeSuggestion)
+    if (!option) return
+    const top = list.getBoundingClientRect().top + list.clientTop
+    const bottom = top + list.clientHeight
+    const bounds = option.getBoundingClientRect()
+    // Scroll only this popup, not the editor or page; focus stays on the combobox.
+    if (bounds.top < top) list.scrollTop -= Math.ceil(top - bounds.top)
+    else if (bounds.bottom > bottom) list.scrollTop += Math.ceil(bounds.bottom - bottom)
+  }, [activeSuggestion, showSuggestions, suggestions])
   useEffect(() => {
     if (!dirty) return
     const warnAboutDraft = (event: BeforeUnloadEvent) => {
@@ -261,7 +275,7 @@ function ObservationEditor({ row, recentPlaces, onClose, onChanged, onConflict }
               if (event.key === 'Enter' && activeSuggestion >= 0) { event.preventDefault(); chooseTaxon(suggestions[activeSuggestion].common) }
               if (event.key === 'Escape') { event.preventDefault(); setSuggestionsOpen(false); setActiveSuggestion(-1) }
             }} />
-          <ul id="species-options" role="listbox" aria-label="Species suggestions" className="suggestions" hidden={!showSuggestions}>
+          <ul ref={speciesOptions} id="species-options" role="listbox" aria-label="Species suggestions" className="suggestions" hidden={!showSuggestions}>
             {showSuggestions && suggestions.map((item, i) => <li id={`taxon-${i}`} key={item.scientific} role="option" aria-selected={i === activeSuggestion}
               onMouseDown={event => event.preventDefault()} onClick={() => chooseTaxon(item.common)}>
               <strong>{item.common}</strong><small>{item.scientific} · {item.japanese} · {item.chinese}</small>

@@ -55,6 +55,30 @@ const origin='http://localhost:4173';
  await page.getByRole('heading',{name:/Every journal starts/}).waitFor();
  await page.getByRole('button',{name:'New observation'}).click();
  const species=page.getByRole('combobox',{name:'Species'});
+ await page.setViewportSize({width:320,height:640});
+ await species.fill('a');
+ await page.getByRole('option').nth(5).waitFor({state:'attached'});
+ const originalEditorScroll=await page.locator('.editor').evaluate(editor=>editor.scrollTop);
+ const expectActiveVisible=async index=>{
+  const state=await species.evaluate(input=>{
+   const list=document.getElementById(input.getAttribute('aria-controls'));
+   const id=input.getAttribute('aria-activedescendant');
+   const active=document.getElementById(id);
+   const option=active.getBoundingClientRect();
+   const bounds=list.getBoundingClientRect();
+   const top=bounds.top+list.clientTop;
+   return {id,selected:active.getAttribute('aria-selected'),visible:option.top>=top-1&&option.bottom<=top+list.clientHeight+1,
+    sameFocus:document.activeElement===input,editorScroll:input.closest('.editor').scrollTop};
+  });
+  assert.deepEqual(state,{id:`taxon-${index}`,selected:'true',visible:true,sameFocus:true,editorScroll:originalEditorScroll});
+ };
+ await species.press('ArrowUp');
+ await expectActiveVisible(5);
+ await species.press('ArrowDown');
+ await expectActiveVisible(0);
+ await species.press('Escape');
+ assert.equal(await species.getAttribute('aria-expanded'),'false');
+ await page.setViewportSize(viewport);
  for (const label of ['きびたき', '黄眉姬鹟', '黃眉姬鶲', 'Ficedula narcissina']) {
   await species.fill(label);
   await page.getByRole('option',{name:/Narcissus Flycatcher/}).waitFor();
