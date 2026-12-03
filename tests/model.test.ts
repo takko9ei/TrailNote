@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest'
-import { buildObservation, localDateTimeValue, normalizeSearch, preparePhotos, selectObservations, totals } from '../src/model'
+import { buildObservation, createObservationSelector, localDateTimeValue, normalizeSearch, preparePhotos, selectObservations, totals } from '../src/model'
 import { findTaxa } from '../src/species'
 
 const draft = { species: '  Élan ', observedAt: '2026-12-03T10:15', place: ' Oak Grove ', count: 2, notes: ' Quiet ', photos: [] }
@@ -35,6 +35,33 @@ describe('observations', () => {
     expect(selectObservations(input, 'elan oak', 'oldest').map(r => r.id)).toEqual([first.id, second.id])
     expect(selectObservations(input).map(r => r.id)).toEqual([second.id, third.id, first.id])
     expect(totals(input)).toEqual({ observations: 3, species: 2, places: 2 })
+  })
+
+  it('lazily folds multilingual text once per journal snapshot, and uses new text after an edit', () => {
+    let reads = 0
+    const original = buildObservation(draft)
+    const tracked = { ...original, get notes() { reads++; return 'Caméra 青蘆湿原' } }
+    const select = createObservationSelector([tracked])
+    expect(select('   ')[0]).toBe(tracked)
+    expect(reads).toBe(0)
+    expect(select('camera')[0]).toBe(tracked)
+    expect(select('青蘆湿原 camera')[0]).toBe(tracked)
+    expect(select('')[0]).toBe(tracked)
+    expect(reads).toBe(1)
+    const edited = { ...original, notes: 'Façade revised' }
+    const next = createObservationSelector([edited])
+    expect(next('camera')).toEqual([])
+    expect(next('facade')).toEqual([edited])
+  })
+
+  it('still matches observations beyond the in-memory text budget', () => {
+    const original = buildObservation(draft)
+    const long = '観察'.repeat(3490)
+    const rows = Array.from({ length: 2000 }, (_, i) => ({ ...original, id: `row-${i}`, notes: long }))
+    const last = { ...original, id: 'last', notes: long + ' 最後 façade' }
+    const select = createObservationSelector([...rows, last])
+    expect(select('facade').map(row => row.id)).toEqual(['last'])
+    expect(select('最後').map(row => row.id)).toEqual(['last'])
   })
 })
 

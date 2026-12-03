@@ -86,15 +86,46 @@ export function normalizeSearch(text: string): string {
   return text.normalize('NFKD').replace(/(\p{Script=Latin})\p{M}+/gu, '$1').normalize('NFC').toLowerCase().trim()
 }
 
-export function selectObservations(rows: Observation[], search = '', order: SortOrder = 'newest'): Observation[] {
-  const terms = normalizeSearch(search).split(/\s+/).filter(Boolean)
-  return rows.filter((row) => {
-    const haystack = normalizeSearch([row.species, row.place, row.notes].join(' '))
-    return terms.every((term) => haystack.includes(term))
-  }).sort((a, b) => {
-    if (order === 'species') return a.species.localeCompare(b.species) || b.observedAt.localeCompare(a.observedAt)
-    return order === 'oldest' ? a.observedAt.localeCompare(b.observedAt) : b.observedAt.localeCompare(a.observedAt)
-  })
+const journalSearchBudget = 12 * 1024 * 1024 // UTF-16 code units, per immutable journal snapshot.
+const journalSearchMaxEntries = 12_000
+
+export function createObservationSelector(rows: readonly Observation[]) {
+  const textByRow = new Map<Observation, string>()
+  let remaining = journalSearchBudget
+  let sorted: Observation[] | undefined
+  let sortedOrder: SortOrder | undefined
+
+  function searchText(row: Observation) {
+    const cached = textByRow.get(row)
+    if (cached !== undefined) return cached
+    const text = normalizeSearch([row.species, row.place, row.notes].join(' '))
+    if (textByRow.size < journalSearchMaxEntries && text.length <= remaining) {
+      textByRow.set(row, text)
+      remaining -= text.length
+    }
+    return text
+  }
+
+  return function select(search = '', order: SortOrder = 'newest'): Observation[] {
+    if (sortedOrder !== order || !sorted) {
+      sorted = [...rows].sort((a, b) => {
+        if (order === 'species') return a.species.localeCompare(b.species) || b.observedAt.localeCompare(a.observedAt)
+        return order === 'oldest' ? a.observedAt.localeCompare(b.observedAt) : b.observedAt.localeCompare(a.observedAt)
+      })
+      sortedOrder = order
+    }
+    const terms = normalizeSearch(search).split(/\s+/).filter(Boolean)
+    if (terms.length === 0) return sorted.slice()
+    // Rows beyond the memory budget are still searched, never skipped.
+    return sorted.filter(row => {
+      const haystack = searchText(row)
+      return terms.every(term => haystack.includes(term))
+    })
+  }
+}
+
+export function selectObservations(rows: readonly Observation[], search = '', order: SortOrder = 'newest'): Observation[] {
+  return createObservationSelector(rows)(search, order)
 }
 
 export function totals(rows: readonly Observation[], speciesKey = normalizeSearch) {
