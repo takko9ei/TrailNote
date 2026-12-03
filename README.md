@@ -52,6 +52,7 @@ For a manual smoke check, record a sighting with a photo and coordinates, reload
 npx playwright install chromium
 npm run test:browser
 npm run test:field
+npm run test:archive
 ```
 
 The browser suite runs the main workflows and a production offline/update check on a localhost subpath. It defaults to Chromium; after installing the corresponding Playwright browser, run `TRAIL_BROWSER=firefox npm run test:browser` or `TRAIL_BROWSER=webkit npm run test:browser`. Set `TRAIL_BROWSER_PATH` for a custom browser executable. `CHROME_PATH` is also supported for Chromium and for the Chromium-only field suite. See [acceptance checks](docs/QA.md) for keyboard, storage-failure and remaining device checks.

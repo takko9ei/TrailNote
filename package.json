@@ -13,7 +13,8 @@
     "lint": "tsc --noEmit",
     "test": "vitest run",
     "test:browser": "npm run build && node tests/browser-smoke.cjs && node tests/offline-browser.cjs",
-    "test:field": "npm run build && node tests/field-browser.cjs"
+    "test:field": "npm run build && node tests/field-browser.cjs",
+    "test:archive": "npm run build && node tests/archive-scale-browser.cjs"
   },
   "dependencies": {
     "dexie": "^4.2.1",

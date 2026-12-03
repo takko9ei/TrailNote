@@ -50,3 +50,7 @@ Run `npm run test:field` to rebuild and exercise the 390px Chromium touch profil
 ## Cross-engine smoke
 
 The main and offline browser suites accept `TRAIL_BROWSER=chromium|firefox|webkit`. The WebKit runner uses a fresh writable disk profile, then removes it. The cloud Linux WebKit build's ephemeral profiles reject IndexedDB Blob/File writes even in a minimal raw IndexedDB check, so the smoke test deliberately does not use an ephemeral profile. The Linux WPE WebKit result is not an iOS/macOS Safari result.
+
+## Multi-year archive rehearsal
+
+Run `npm run test:archive` with Chromium. The production UI restores and exports the same 1,536 observations over six years, 48 original PNG files (36 distinct), and eight active/archived checklists in each of two isolated profiles. The second profile restores the file exported by the first. Compare every exported field and every photo's Base64 bytes, and verify the Unicode search, decoded photo, map pinned/missing counts, annual totals, and checklist completion screens. The comparison ignores only the new backup's export timestamp. Logs include observed timings and DOM card count, not performance guarantees. This is not a test of physical devices or the 128 MiB cap.
