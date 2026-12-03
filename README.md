@@ -1,2 +1,2 @@
 # TrailNote
-A private, local-first nature observation journal for birders and field naturalists.
+A personal nature-observation journal. See the [delivery plan](docs/PLAN.md) and [progress](docs/PROGRESS.md).
