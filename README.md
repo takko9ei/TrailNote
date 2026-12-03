@@ -62,7 +62,7 @@ npm run build
 
 For a manual smoke check, record a sighting with a photo and coordinates, reload, open it from the map, create a checklist, and check Stats. Then export a backup and test restore in a disposable browser profile. Sample data is opt-in and excluded from personal totals, the map, exports, and checklist journal hints.
 
-[Delivery plan](docs/PLAN.md) · [Development log](docs/PROGRESS.md)
+[0.1.0 release notes](docs/RELEASE.md) · [Delivery plan](docs/PLAN.md) · [Development log](docs/PROGRESS.md)
 
 ### Browser smoke test
 
