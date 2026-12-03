@@ -39,6 +39,8 @@ Open the production build once while online and wait for **Ready to use offline*
 
 Open tabs in the same browser profile and on the same address share saved records. The journal, map, stats and checklist sighting hints reflect committed changes without reloading or replacing an open observation draft. If that same record changes while you edit, TrailNote keeps the draft and asks you to reopen the latest version before writing. This is not sync between devices or browser profiles.
 
+A checklist rename or delete confirmation applies only to the version you opened. If another tab changes it, cancel the stale action and reopen the latest list. Changes to different species on the same list can still save independently. A backup restore is a replacement, even when a checklist in the file has the same name or timestamp.
+
 ## Take your data with you
 
 In **Data → Device storage**, TrailNote shows whether this browser has marked the site as persistent. On supported browsers you can choose **Request storage protection**; there is no automatic request. This can protect against automatic cleanup, but not manual data clearing or device loss. If the browser declines, recording and backups still work. Keep a separate backup. See the [Storage Standard](https://storage.spec.whatwg.org/#persistence).

@@ -1,12 +1,12 @@
 import Dexie, { type EntityTable } from 'dexie'
 import type { Observation } from './model'
-import type { Checklist } from './checklists'
+import type { StoredChecklist } from './checklists'
 
 type StoredObservation = Observation & { localRevision?: string }
 
 export class TrailDatabase extends Dexie {
   observations!: EntityTable<StoredObservation, 'id'>
-  checklists!: EntityTable<Checklist, 'id'>
+  checklists!: EntityTable<StoredChecklist, 'id'>
   constructor(name = 'trailnote-journal') {
     super(name)
     this.version(1).stores({ observations: 'id,observedAt,species,demo' })
@@ -15,6 +15,14 @@ export class TrailDatabase extends Dexie {
     // Portable backups serialize explicit fields, not this marker.
     this.observations.hook('creating', (_key, row) => { row.localRevision = crypto.randomUUID() })
     this.observations.hook('updating', () => ({ localRevision: crypto.randomUUID() }))
+    this.checklists.hook('creating', (_key, row) => {
+      row.localLineage = crypto.randomUUID()
+      row.localRevision = crypto.randomUUID()
+    })
+    this.checklists.hook('updating', (_changes, _key, row) => ({
+      localLineage: row.localLineage,
+      localRevision: crypto.randomUUID(),
+    }))
   }
 }
 

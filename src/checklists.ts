@@ -12,6 +12,11 @@ export interface Checklist {
   createdAt: string
   updatedAt: string
 }
+export type StoredChecklist = Checklist & { localLineage?: string; localRevision?: string }
+export const CHECKLIST_CONFLICT = 'This checklist changed, was removed, or was replaced in another tab. Your draft is still here. Copy any text you want to keep, then reopen the latest checklist before trying again.'
+export class ChecklistConflict extends Error {
+  constructor() { super(CHECKLIST_CONFLICT); this.name = 'ChecklistConflict' }
+}
 
 export const MAX_CHECKLIST_NAME = 100
 export const MAX_CHECKLIST_SPECIES = 160
@@ -71,8 +76,11 @@ export function validateChecklist(value: unknown): Checklist {
     archived: row.archived, createdAt: dateString(row.createdAt), updatedAt: dateString(row.updatedAt), items }
 }
 
-export async function loadChecklists(database = checklistDb): Promise<Checklist[]> {
+export async function loadStoredChecklists(database = checklistDb): Promise<StoredChecklist[]> {
   return database.checklists.orderBy('updatedAt').reverse().toArray()
+}
+export async function loadChecklists(database = checklistDb): Promise<Checklist[]> {
+  return (await loadStoredChecklists(database)).map(validateChecklist)
 }
 async function assertUniqueName(name: string, db: TrailDatabase, except?: string) {
   const key = normalizeSearch(name)
@@ -87,51 +95,69 @@ export async function createChecklist(name: string, db = checklistDb): Promise<C
     const now = new Date().toISOString()
     const row: Checklist = { id: crypto.randomUUID(), name: label, items: [], archived: false, createdAt: now, updatedAt: now }
     await db.checklists.add(row)
-    return row
+    return validateChecklist(row)
   })
 }
-async function update(id: string, mutate: (row: Checklist) => void | Promise<void>, db: TrailDatabase, archiveAction = false) {
+type Guard = { expected: StoredChecklist; whole?: boolean; itemId?: string }
+function verify(id: string, row: StoredChecklist | undefined, guard: Guard) {
+  const { expected, whole, itemId } = guard
+  if (!row || id !== expected.id || row.createdAt !== expected.createdAt || row.localLineage !== expected.localLineage ||
+      row.archived !== expected.archived ||
+      (whole && (row.updatedAt !== expected.updatedAt || row.localRevision !== expected.localRevision))) throw new ChecklistConflict()
+  if (itemId !== undefined) {
+    const before = expected.items.find(item => item.id === itemId)
+    const now = row.items.find(item => item.id === itemId)
+    if (!before || !now || before.species !== now.species || before.completed !== now.completed) throw new ChecklistConflict()
+  }
+}
+async function update(id: string, mutate: (row: Checklist) => void | Promise<void>, db: TrailDatabase, guard?: Guard, archiveAction = false) {
   return db.transaction('rw', db.checklists, async () => {
     const row = await db.checklists.get(id)
+    if (guard) verify(id, row, guard)
     if (!row) throw new Error('This checklist no longer exists.')
     if (row.archived && !archiveAction) throw new Error('Restore the checklist before editing it.')
     await mutate(row)
-    row.updatedAt = new Date().toISOString()
-    const next = validateChecklist(row)
+    const timestamp = Math.max(Date.now(), Date.parse(row.updatedAt) + 1)
+    if (!Number.isFinite(timestamp) || timestamp > 8.64e15) throw new ChecklistConflict()
+    row.updatedAt = new Date(timestamp).toISOString()
+    const next = { ...validateChecklist(row), localLineage: row.localLineage }
     await db.checklists.put(next)
-    return next
+    return validateChecklist(next)
   })
 }
-export function renameChecklist(id: string, value: string, db = checklistDb) {
+export function renameChecklist(id: string, value: string, db = checklistDb, expected?: StoredChecklist) {
   return update(id, async row => {
     const name = boundedString(value, MAX_CHECKLIST_NAME, 'list name')
     await assertUniqueName(name, db, row.id)
     row.name = name
-  }, db)
+  }, db, expected && { expected, whole: true })
 }
-export function addChecklistSpecies(id: string, value: string, db = checklistDb) {
+export function addChecklistSpecies(id: string, value: string, db = checklistDb, expected?: StoredChecklist) {
   return update(id, row => {
     const species = canonicalChecklistSpecies(boundedString(value, MAX_CHECKLIST_SPECIES, 'species name'))
     if (row.items.some(item => checklistSpeciesKey(item.species) === checklistSpeciesKey(species))) throw new Error('That species is already on this checklist.')
     if (row.items.length >= MAX_CHECKLIST_ITEMS) throw new Error(`A checklist can hold up to ${MAX_CHECKLIST_ITEMS} species.`)
     row.items.push({ id: crypto.randomUUID(), species, completed: false })
-  }, db)
+  }, db, expected && { expected })
 }
-export function setChecklistCompletion(id: string, itemId: string, completed: boolean, db = checklistDb) {
+export function setChecklistCompletion(id: string, itemId: string, completed: boolean, db = checklistDb, expected?: StoredChecklist) {
   return update(id, row => {
     const item = row.items.find(target => target.id === itemId)
     if (!item) throw new Error('This species is no longer on the checklist.')
     item.completed = completed
-  }, db)
+  }, db, expected && { expected, itemId })
 }
-export function removeChecklistSpecies(id: string, itemId: string, db = checklistDb) {
-  return update(id, row => { row.items = row.items.filter(item => item.id !== itemId) }, db)
+export function removeChecklistSpecies(id: string, itemId: string, db = checklistDb, expected?: StoredChecklist) {
+  return update(id, row => { row.items = row.items.filter(item => item.id !== itemId) }, db, expected && { expected, itemId })
 }
-export function archiveChecklist(id: string, archived: boolean, db = checklistDb) {
-  return update(id, row => { row.archived = archived }, db, true)
+export function archiveChecklist(id: string, archived: boolean, db = checklistDb, expected?: StoredChecklist) {
+  return update(id, row => { row.archived = archived }, db, expected && { expected, whole: true }, true)
 }
-export async function deleteChecklist(id: string, db = checklistDb): Promise<void> {
-  await db.checklists.delete(id)
+export async function deleteChecklist(id: string, db = checklistDb, expected?: StoredChecklist): Promise<void> {
+  await db.transaction('rw', db.checklists, async () => {
+    if (expected) verify(id, await db.checklists.get(id), { expected, whole: true })
+    await db.checklists.delete(id)
+  })
 }
 
 /** Validate the entire set before doing one checklist-store transaction. */

@@ -17,7 +17,7 @@
     "test:archive": "npm run build && node tests/archive-scale-browser.cjs",
     "test:photo": "npm run build && node tests/photo-browser.cjs",
     "test:durability": "npm run build && node tests/durability-browser.cjs",
-    "test:concurrency": "npm run build && node tests/concurrency-browser.cjs && node tests/live-tabs-browser.cjs"
+    "test:concurrency": "npm run build && node tests/concurrency-browser.cjs && node tests/live-tabs-browser.cjs && node tests/checklist-conflict-browser.cjs"
   },
   "dependencies": {
     "dexie": "^4.2.1",

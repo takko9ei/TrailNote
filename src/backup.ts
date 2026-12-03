@@ -127,7 +127,7 @@ export async function exportBackup(database: TrailDatabase = db): Promise<Blob> 
     observations.push({ ...validateObservationFields(row), photos })
   }
   const blob = new Blob([JSON.stringify({
-    format: BACKUP_FORMAT, version: BACKUP_VERSION, exportedAt: new Date().toISOString(), observations, checklists,
+    format: BACKUP_FORMAT, version: BACKUP_VERSION, exportedAt: new Date().toISOString(), observations, checklists: checklists.map(validateChecklist),
   })], { type: 'application/json' })
   if (blob.size > MAX_BACKUP_BYTES) throw new Error('The resulting file exceeds the 128 MiB backup limit.')
   return blob
@@ -161,7 +161,7 @@ async function readRestoreTarget(database: TrailDatabase): Promise<RestoreTarget
   const lists = await database.checklists.toArray()
   const revision = JSON.stringify([
     rows.map(r => JSON.stringify([r.id, r.updatedAt, r.localRevision])).sort(),
-    lists.map(r => JSON.stringify([r.id, r.updatedAt])).sort(),
+    lists.map(r => JSON.stringify([r.id, r.updatedAt, r.localLineage, r.localRevision])).sort(),
   ])
   return { observations: rows.length, lists: lists.length, revision }
 }
