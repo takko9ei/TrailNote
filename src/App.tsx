@@ -1,6 +1,6 @@
 import { lazy, Suspense, useEffect, useMemo, useRef, useState, type FormEvent } from 'react'
 import { Archive, ArrowDownWideNarrow, Binoculars, Bird, BookOpen, Camera, ChartNoAxesColumnIncreasing, ChevronDown, ChevronLeft, ChevronRight, Compass, Crosshair, Feather, Footprints, Leaf, ListChecks, Map as MapIcon, MapPin, Plus, Search, ShieldCheck, Sprout, X } from 'lucide-react'
-import { db, loadJournal, removeExamples, seedExamples } from './db'
+import { db, deleteObservation, loadJournal, ObservationConflict, removeExamples, saveObservation, seedExamples } from './db'
 import { buildObservation, localDateTimeValue, MAX_PHOTOS, preparePhotos, selectObservations, totals, type Observation, type Photo, type SortOrder } from './model'
 import { findTaxa } from './species'
 import { canonicalStatsSpecies } from './stats'
@@ -108,7 +108,7 @@ function storageProblem(cause: unknown, action: 'save' | 'delete') {
   return lead + ' The browser could not finish the storage operation. Try again.'
 }
 
-function ObservationEditor({ row, recentPlaces, onClose, onChanged }: { row?: Observation; recentPlaces: readonly string[]; onClose: () => void; onChanged: (change: JournalChange) => void }) {
+function ObservationEditor({ row, recentPlaces, onClose, onChanged, onConflict }: { row?: Observation; recentPlaces: readonly string[]; onClose: () => void; onChanged: (change: JournalChange) => void; onConflict: () => void }) {
   const dialog = useRef<HTMLDialogElement>(null)
   const confirmationDialog = useRef<HTMLDialogElement>(null)
   const speciesInput = useRef<HTMLInputElement>(null)
@@ -124,6 +124,7 @@ function ObservationEditor({ row, recentPlaces, onClose, onChanged }: { row?: Ob
   const [photos, setPhotos] = useState<Photo[]>(row?.photos ?? [])
   const [suggestionsOpen, setSuggestionsOpen] = useState(false)
   const [error, setError] = useState('')
+  const [conflict, setConflict] = useState(false)
   const [busy, setBusy] = useState(false)
   const [dirty, setDirty] = useState(false)
   const [confirmation, setConfirmation] = useState<'discard' | 'delete'>()
@@ -142,7 +143,13 @@ function ObservationEditor({ row, recentPlaces, onClose, onChanged }: { row?: Ob
     if (!confirmation && element?.open) element.close()
     return () => { if (element?.open) element.close() }
   }, [confirmation])
-  useEffect(() => { if (error) errorText.current?.focus() }, [error])
+  useEffect(() => { if (error || conflict) errorText.current?.focus() }, [error, conflict])
+  function mutationFailed(cause: unknown, action: 'save' | 'delete') {
+    if (!(cause instanceof ObservationConflict)) { setError(storageProblem(cause, action)); return }
+    setConfirmation(undefined)
+    setConflict(true)
+    onConflict()
+  }
   function closeConfirmation() { if (!writing.current) { setConfirmation(undefined); setError('') } }
   function requestClose() {
     if (writing.current) return
@@ -186,7 +193,7 @@ function ObservationEditor({ row, recentPlaces, onClose, onChanged }: { row?: Ob
   }
   async function save(event: FormEvent<HTMLFormElement>) {
     event.preventDefault()
-    if (writing.current || confirmation) return
+    if (writing.current || confirmation || conflict) return
     stopLocation()
     writing.current = true; setError(''); setBusy(true)
     const data = new FormData(event.currentTarget)
@@ -198,23 +205,22 @@ function ObservationEditor({ row, recentPlaces, onClose, onChanged }: { row?: Ob
         species, observedAt: get('date'), place: get('place'), count: Number(get('count')),
         notes: get('notes'), photos, coordinates: lat && lng ? { lat: Number(lat), lng: Number(lng) } : undefined,
       }, row)
-      try { await db.observations.put(item) }
-      catch (cause) { setError(storageProblem(cause, 'save')); return }
-      onChanged({ saved: item })
+      try { onChanged({ saved: await saveObservation(item, row) }) }
+      catch (cause) { mutationFailed(cause, 'save'); return }
       onClose()
     } catch (cause) {
       setError(cause instanceof Error ? cause.message : 'Could not save this observation.')
     } finally { writing.current = false; setBusy(false) }
   }
   async function remove() {
-    if (!row || writing.current) return
+    if (!row || writing.current || conflict) return
     writing.current = true; setError(''); setBusy(true)
     try {
-      await db.observations.delete(row.id)
+      await deleteObservation(row)
       onChanged({ deleted: row.id })
       onClose()
     } catch (cause) {
-      setError(storageProblem(cause, 'delete'))
+      mutationFailed(cause, 'delete')
     } finally { writing.current = false; setBusy(false) }
   }
   return <dialog ref={dialog} className="editor" aria-labelledby="editor-title" onCancel={event => { event.preventDefault(); requestClose() }}>
@@ -279,8 +285,8 @@ function ObservationEditor({ row, recentPlaces, onClose, onChanged }: { row?: Ob
           {photos.length > 0 && <div className="photo-tray">{photos.map(photo => <div className="photo-tile" key={photo.id}><PhotoPreview photo={photo} /><button type="button" className="icon-button" aria-label={`Remove ${photo.name}`} onClick={() => { setPhotos(existing => existing.filter(item => item.id !== photo.id)); setDirty(true) }}><X size={13} aria-hidden /></button></div>)}</div>}
         </div>
       </fieldset>
-      {error && !confirmation && <p role="alert" tabIndex={-1} ref={errorText} className="notice error">{error}</p>}
-      <div className="editor-footer">{row && <button type="button" className="text-danger" disabled={busy} onClick={() => { stopLocation(); setError(''); setConfirmation('delete') }}>Delete</button>}<div className="inline-actions"><button type="button" className="secondary" onClick={requestClose}>Cancel</button><button type="submit" className="primary" disabled={busy}>{busy ? 'Working…' : 'Save observation'}</button></div></div>
+      {(error || conflict) && !confirmation && <p role="alert" tabIndex={-1} ref={errorText} className="notice error">{conflict ? 'This observation changed or was removed in another tab or by a restore. Your draft is still open. Copy any changes you want to keep, then close the editor and reopen the latest observation if it still exists.' : error}</p>}
+      <div className="editor-footer">{row && <button type="button" className="text-danger" disabled={busy || conflict} onClick={() => { stopLocation(); setError(''); setConfirmation('delete') }}>Delete</button>}<div className="inline-actions"><button type="button" className="secondary" onClick={requestClose}>Cancel</button><button type="submit" className="primary" disabled={busy || conflict}>{busy ? 'Working…' : 'Save observation'}</button></div></div>
       <dialog ref={confirmationDialog} role="alertdialog" aria-labelledby="editor-confirm-title" aria-describedby="editor-confirm-description" className="editor-confirm"
         onCancel={event => { event.preventDefault(); event.stopPropagation(); closeConfirmation() }}>
         {confirmation && <>
@@ -447,7 +453,9 @@ export default function App() {
         <OfflineStatus />
         {!storageError && !loading && <span>{uniqueTouched ? `${uniqueTouched} species noticed so far` : 'Made for paying attention.'}</span>}</footer>
     </main>
-    {editor && <ObservationEditor row={editor.row} recentPlaces={recentPlaces} onClose={closeEditor} onChanged={change => {
+    {editor && <ObservationEditor row={editor.row} recentPlaces={recentPlaces} onClose={closeEditor} onConflict={() => {
+      void refresh().catch(() => setJournalError('TrailNote could not refresh the journal. Copy any open draft changes before reloading.'))
+    }} onChanged={change => {
       setRows(existing => 'saved' in change ? [...existing.filter(item => item.id !== change.saved.id), change.saved] : existing.filter(item => item.id !== change.deleted))
       setAnnounce('saved' in change ? 'Observation saved.' : 'Observation deleted.')
     }} />}

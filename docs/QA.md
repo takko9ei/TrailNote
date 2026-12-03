@@ -64,3 +64,7 @@ Run `npm run test:photo` (optionally with `TRAIL_BROWSER=firefox` or `TRAIL_BROW
 ## Device storage
 
 Run `npm run test:durability` with Chromium. It checks 390px status, a real read-only `persisted()` query, and injected grant, deny, rejection and absent-API outcomes. Only a trusted button activation may call `persist()`; opening Data, saving observations, reloads and file backups must not call it. The same fixture verifies record reload and backup integrity regardless of outcome. The test does not prove a real browser will grant persistence or simulate actual operating-system storage eviction.
+
+## Concurrent edits and restores
+
+Run `npm run test:concurrency` in Chromium. The two tabs share an actual IndexedDB instance. Stale saves and confirmed deletes must not overwrite a newer version. A concurrent full restore using the same portable ID and timestamp must still make a previously open editor stale. Verify the losing editor keeps its draft and that a stale save never resurrects a deleted record. The portable backup format does not include local revision markers.

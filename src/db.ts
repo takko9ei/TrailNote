@@ -2,20 +2,58 @@ import Dexie, { type EntityTable } from 'dexie'
 import type { Observation } from './model'
 import type { Checklist } from './checklists'
 
+type StoredObservation = Observation & { localRevision?: string }
+
 export class TrailDatabase extends Dexie {
-  observations!: EntityTable<Observation, 'id'>
+  observations!: EntityTable<StoredObservation, 'id'>
   checklists!: EntityTable<Checklist, 'id'>
   constructor(name = 'trailnote-journal') {
     super(name)
     this.version(1).stores({ observations: 'id,observedAt,species,demo' })
     this.version(2).stores({ checklists: 'id,updatedAt' })
+    // Local identity changes even on a restore that reinserts the same id and timestamp.
+    // Portable backups serialize explicit fields, not this marker.
+    this.observations.hook('creating', (_key, row) => { row.localRevision = crypto.randomUUID() })
+    this.observations.hook('updating', () => ({ localRevision: crypto.randomUUID() }))
   }
 }
 
 export const db = new TrailDatabase()
 
-export async function loadJournal(database = db): Promise<Observation[]> {
+export async function loadJournal(database = db): Promise<StoredObservation[]> {
   return database.observations.orderBy('observedAt').reverse().toArray()
+}
+
+export class ObservationConflict extends Error {
+  constructor() { super('The stored observation revision no longer matches.'); this.name = 'ObservationConflict' }
+}
+
+async function verifyObservation(expected: StoredObservation, database: TrailDatabase): Promise<number> {
+  const current = await database.observations.get(expected.id)
+  const timestamp = Date.parse(expected.updatedAt)
+  if (!current || !Number.isFinite(timestamp) || new Date(timestamp).toISOString() !== expected.updatedAt ||
+      current.updatedAt !== expected.updatedAt || current.localRevision !== expected.localRevision) throw new ObservationConflict()
+  return timestamp
+}
+
+export async function saveObservation(item: Observation, expected?: StoredObservation, database = db): Promise<StoredObservation> {
+  return database.transaction('rw', database.observations, async () => {
+    if (!expected) await database.observations.add(item)
+    else {
+      if (item.id !== expected.id) throw new ObservationConflict()
+      const timestamp = Math.max(Date.now(), (await verifyObservation(expected, database)) + 1)
+      if (timestamp > 8.64e15) throw new ObservationConflict()
+      await database.observations.put({ ...item, updatedAt: new Date(timestamp).toISOString() })
+    }
+    return (await database.observations.get(item.id))!
+  })
+}
+
+export async function deleteObservation(expected: StoredObservation, database = db): Promise<void> {
+  await database.transaction('rw', database.observations, async () => {
+    await verifyObservation(expected, database)
+    await database.observations.delete(expected.id)
+  })
 }
 
 export async function seedExamples(database = db): Promise<void> {

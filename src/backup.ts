@@ -160,7 +160,7 @@ async function readRestoreTarget(database: TrailDatabase): Promise<RestoreTarget
   const rows = await database.observations.filter(row => !row.demo).toArray()
   const lists = await database.checklists.toArray()
   const revision = JSON.stringify([
-    rows.map(r => JSON.stringify([r.id, r.updatedAt])).sort(),
+    rows.map(r => JSON.stringify([r.id, r.updatedAt, r.localRevision])).sort(),
     lists.map(r => JSON.stringify([r.id, r.updatedAt])).sort(),
   ])
   return { observations: rows.length, lists: lists.length, revision }

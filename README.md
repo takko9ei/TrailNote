@@ -31,6 +31,8 @@ Long journals show 24 observations per page; search and sorting still use the en
 
 Tap a journal thumbnail to open the lead photo, or tap an attachment in the editor to review any original. **Download original** keeps its bytes and metadata unchanged. If the browser cannot display a format such as HEIC, the original remains downloadable. No photo is uploaded or converted.
 
+If another tab changes or removes an observation while you are editing it, TrailNote blocks a stale save or delete and leaves your draft open. Copy any changes you want to keep, close the stale editor, then reopen the latest observation.
+
 ## Use TrailNote offline
 
 Open the production build once while online and wait for **Ready to use offline** in the footer. Offline reloads, photo writing, maps, checklists, stats and data downloads can then work on that same origin. Use HTTPS or localhost; `npm run dev` intentionally does not register an offline worker. Keep the published files together and do not delete an older deployment's hashed assets while an update is in progress. An update waits for all TrailNote tabs to close rather than reloading a form with unsaved changes. Site data and cached app files are still subject to browser storage limits.
@@ -64,6 +66,7 @@ npm run test:browser
 npm run test:field
 npm run test:photo
 npm run test:durability
+npm run test:concurrency
 npm run test:archive
 ```
 

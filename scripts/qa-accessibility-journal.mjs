@@ -171,13 +171,15 @@ async function failingWrites() {
     page.setDefaultTimeout(7500)
     const verify = observe(page)
     await page.addInitScript(() => {
-      const put = IDBObjectStore.prototype.put
       const remove = IDBObjectStore.prototype.delete
-      IDBObjectStore.prototype.put = function (...args) {
-        if (this.name === 'observations' && window.trailQaFail === 'quota') throw new DOMException('Quota fixture', 'QuotaExceededError')
-        const request = put.apply(this, args)
-        if (this.name === 'observations' && window.trailQaFail === 'abort') this.transaction.abort()
-        return request
+      for (const method of ['add', 'put']) {
+        const write = IDBObjectStore.prototype[method]
+        IDBObjectStore.prototype[method] = function (...args) {
+          if (this.name === 'observations' && window.trailQaFail === 'quota') throw new DOMException('Quota fixture', 'QuotaExceededError')
+          const request = write.apply(this, args)
+          if (this.name === 'observations' && window.trailQaFail === 'abort') this.transaction.abort()
+          return request
+        }
       }
       IDBObjectStore.prototype.delete = function (...args) {
         const request = remove.apply(this, args)
