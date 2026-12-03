@@ -37,6 +37,8 @@ If another tab changes or removes an observation while you are editing it, Trail
 
 Open the production build once while online and wait for **Ready to use offline** in the footer. Offline reloads, photo writing, maps, checklists, stats and data downloads can then work on that same origin. Use HTTPS or localhost; `npm run dev` intentionally does not register an offline worker. Keep the published files together and do not delete an older deployment's hashed assets while an update is in progress. An update waits for all TrailNote tabs to close rather than reloading a form with unsaved changes. Site data and cached app files are still subject to browser storage limits.
 
+Open tabs in the same browser profile and on the same address share saved records. The journal, map, stats and checklist sighting hints reflect committed changes without reloading or replacing an open observation draft. If that same record changes while you edit, TrailNote keeps the draft and asks you to reopen the latest version before writing. This is not sync between devices or browser profiles.
+
 ## Take your data with you
 
 In **Data → Device storage**, TrailNote shows whether this browser has marked the site as persistent. On supported browsers you can choose **Request storage protection**; there is no automatic request. This can protect against automatic cleanup, but not manual data clearing or device loss. If the browser declines, recording and backups still work. Keep a separate backup. See the [Storage Standard](https://storage.spec.whatwg.org/#persistence).

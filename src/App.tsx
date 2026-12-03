@@ -1,4 +1,5 @@
 import { lazy, Suspense, useEffect, useMemo, useRef, useState, type FormEvent } from 'react'
+import { liveQuery } from 'dexie'
 import { Archive, ArrowDownWideNarrow, Binoculars, Bird, BookOpen, Camera, ChartNoAxesColumnIncreasing, ChevronDown, ChevronLeft, ChevronRight, Compass, Crosshair, Feather, Footprints, Leaf, ListChecks, Map as MapIcon, MapPin, Plus, Search, ShieldCheck, Sprout, X } from 'lucide-react'
 import { db, deleteObservation, loadJournal, ObservationConflict, removeExamples, saveObservation, seedExamples } from './db'
 import { buildObservation, localDateTimeValue, MAX_PHOTOS, preparePhotos, selectObservations, totals, type Observation, type Photo, type SortOrder } from './model'
@@ -98,7 +99,7 @@ function ObservationCard({ row, onEdit }: { row: Observation; onEdit: (trigger: 
   </article>
 }
 
-type JournalChange = { saved: Observation } | { deleted: string }
+type JournalChange = 'saved' | 'deleted'
 
 function storageProblem(cause: unknown, action: 'save' | 'delete') {
   const name = cause && typeof cause === 'object' && 'name' in cause ? cause.name : undefined
@@ -108,7 +109,7 @@ function storageProblem(cause: unknown, action: 'save' | 'delete') {
   return lead + ' The browser could not finish the storage operation. Try again.'
 }
 
-function ObservationEditor({ row, recentPlaces, onClose, onChanged, onConflict }: { row?: Observation; recentPlaces: readonly string[]; onClose: () => void; onChanged: (change: JournalChange) => void; onConflict: () => void }) {
+function ObservationEditor({ row, recentPlaces, onClose, onChanged, onConflict }: { row?: Observation; recentPlaces: readonly string[]; onClose: (reason?: JournalChange) => void; onChanged: (change: JournalChange) => void; onConflict: () => void }) {
   const dialog = useRef<HTMLDialogElement>(null)
   const confirmationDialog = useRef<HTMLDialogElement>(null)
   const speciesInput = useRef<HTMLInputElement>(null)
@@ -205,9 +206,10 @@ function ObservationEditor({ row, recentPlaces, onClose, onChanged, onConflict }
         species, observedAt: get('date'), place: get('place'), count: Number(get('count')),
         notes: get('notes'), photos, coordinates: lat && lng ? { lat: Number(lat), lng: Number(lng) } : undefined,
       }, row)
-      try { onChanged({ saved: await saveObservation(item, row) }) }
+      try { await saveObservation(item, row) }
       catch (cause) { mutationFailed(cause, 'save'); return }
-      onClose()
+      onChanged('saved')
+      onClose('saved')
     } catch (cause) {
       setError(cause instanceof Error ? cause.message : 'Could not save this observation.')
     } finally { writing.current = false; setBusy(false) }
@@ -217,8 +219,8 @@ function ObservationEditor({ row, recentPlaces, onClose, onChanged, onConflict }
     writing.current = true; setError(''); setBusy(true)
     try {
       await deleteObservation(row)
-      onChanged({ deleted: row.id })
-      onClose()
+      onChanged('deleted')
+      onClose('deleted')
     } catch (cause) {
       mutationFailed(cause, 'delete')
     } finally { writing.current = false; setBusy(false) }
@@ -295,7 +297,7 @@ function ObservationEditor({ row, recentPlaces, onClose, onChanged, onConflict }
           {error && <p role="alert" tabIndex={-1} ref={errorText} className="notice error">{error}</p>}
           <div className="inline-actions">
             <button type="button" className="secondary" autoFocus disabled={busy} onClick={closeConfirmation}>{confirmation === 'discard' ? 'Keep editing' : 'Keep observation'}</button>
-            <button type="button" className="danger" disabled={busy} onClick={confirmation === 'discard' ? onClose : () => void remove()}>{confirmation === 'discard' ? 'Discard' : 'Delete observation'}</button>
+            <button type="button" className="danger" disabled={busy} onClick={() => { if (confirmation === 'discard') onClose(); else void remove() }}>{confirmation === 'discard' ? 'Discard' : 'Delete observation'}</button>
           </div>
         </>}
       </dialog>
@@ -308,6 +310,7 @@ export default function App() {
   const [rows, setRows] = useState<Observation[]>([])
   const [loading, setLoading] = useState(true)
   const [storageError, setStorageError] = useState('')
+  const [liveError, setLiveError] = useState(false)
   const [journalError, setJournalError] = useState('')
   const [storageRetry, setStorageRetry] = useState(0)
   const [editor, setEditor] = useState<{ row?: Observation } | null>(null)
@@ -320,17 +323,18 @@ export default function App() {
   const [loadedDemo, setLoadedDemo] = useState(false)
   const searchRef = useRef<HTMLInputElement>(null)
   const topAddRef = useRef<HTMLButtonElement>(null)
+  const hasSnapshot = useRef(false)
   const editorTrigger = useRef<HTMLElement | null>(null)
   function openEditor(row?: Observation, trigger?: HTMLElement) {
     editorTrigger.current = trigger ?? (document.activeElement instanceof HTMLElement ? document.activeElement : null)
     setEditor({ row })
   }
-  function closeEditor() {
+  function closeEditor(reason?: JournalChange) {
     setEditor(null)
     window.requestAnimationFrame(() => {
       const trigger = editorTrigger.current
       const fallback = topAddRef.current
-      if (trigger?.isConnected && trigger !== document.body && !trigger.matches(':disabled')) trigger.focus({ preventScroll: true })
+      if (reason !== 'deleted' && trigger?.isConnected && trigger !== document.body && !trigger.matches(':disabled')) trigger.focus({ preventScroll: true })
       else fallback?.focus({ preventScroll: true })
     })
   }
@@ -344,33 +348,48 @@ export default function App() {
     return () => window.removeEventListener('hashchange', navigate)
   }, [])
 
-  async function refresh() { setRows(await loadJournal()); setStorageError('') }
   useEffect(() => {
     let active = true
-    // Dexie retains a failed implicit open. A deliberate retry must open explicitly.
-    const opening = storageRetry ? db.open().then(() => loadJournal()) : loadJournal()
-    opening.then(result => {
-      if (active) {
-        setRows(result); setStorageError('')
-        if (storageRetry) window.requestAnimationFrame(() => topAddRef.current?.focus({ preventScroll: true }))
-      }
-    }).catch(() => {
-      if (active) setStorageError('Your browser could not open local storage. Check that this site can store data, then reload.')
-    }).finally(() => { if (active) setLoading(false) })
-    return () => { active = false }
+    let subscription: { unsubscribe: () => void } | undefined
+    const fail = () => {
+      if (!active) return
+      if (hasSnapshot.current) setLiveError(true)
+      else setStorageError('Your browser could not open local storage. Check that this site can store data, then retry.')
+      setLoading(false)
+    }
+    // Open outside liveQuery: it intentionally suppresses DatabaseClosedError,
+    // which otherwise leaves a denied first open stuck in the loading state.
+    const opening = db.isOpen() ? Promise.resolve() : db.open()
+    void opening.then(() => {
+      if (!active) return
+      // A single committed-snapshot stream owns rows. Never merge a local write over
+      // a newer snapshot, and never reinitialize an already open editor from the stream.
+      subscription = liveQuery(() => loadJournal()).subscribe({
+        next: result => {
+          if (!active) return
+          const first = !hasSnapshot.current
+          hasSnapshot.current = true
+          setRows(result)
+          setStorageError('')
+          setLiveError(false)
+          setLoading(false)
+          if (first && storageRetry) window.requestAnimationFrame(() => {
+            if (active) topAddRef.current?.focus({ preventScroll: true })
+          })
+        },
+        error: fail,
+      })
+    }).catch(fail)
+    return () => { active = false; subscription?.unsubscribe() }
   }, [storageRetry])
   async function samples(remove = false) {
     setSampleBusy(true); setAnnounce(''); setJournalError('')
-    let changed = false
     try {
       if (remove) await removeExamples()
       else { await seedExamples(); setShowSamples(true); setLoadedDemo(true) }
-      changed = true
-      await refresh()
       setAnnounce(remove ? 'Sample observations removed.' : 'Three sample observations added.')
     } catch {
-      setJournalError(changed ? 'Sample records changed, but the journal view could not refresh. Reload TrailNote to see the current records.' :
-        'TrailNote could not change sample records. Try again; your personal entries are unaffected.')
+      setJournalError('TrailNote could not change sample records. Try again; your personal entries are unaffected.')
     } finally { setSampleBusy(false) }
   }
 
@@ -403,6 +422,10 @@ export default function App() {
       {storageError && <div className="empty-state storage-recovery" role="alert">
         <h2>Local storage is unavailable</h2><p>{storageError}</p>
         <button type="button" className="secondary" onClick={() => { setLoading(true); setStorageError(''); setStorageRetry(count => count + 1) }}>Retry local storage</button>
+      </div>}
+      {liveError && <div className="notice error">
+        <p role="alert">TrailNote could not refresh local records. Showing the last loaded records.</p>
+        <div className="inline-actions"><button type="button" className="secondary" onClick={() => setStorageRetry(count => count + 1)}>Retry live updates</button></div>
       </div>}
       {!storageError && view === 'journal' && <>
       <section className="hero" aria-labelledby="page-title">
@@ -447,17 +470,16 @@ export default function App() {
         {view === 'map' && <MapView rows={personal} onObservation={(row) => openEditor(row)} />}
         {view === 'lists' && <ChecklistView observations={personal} />}
         {view === 'stats' && <StatsView observations={personal} />}
-        {view === 'data' && <DataView onChanged={refresh} />}
+        {view === 'data' && <DataView />}
       </Suspense>}
       <footer className="main-footer"><span><ShieldCheck size={16} aria-hidden /> {storageError ? 'Local storage unavailable' : loading ? 'Checking local storage…' : 'Stored on this device'}</span>
         <OfflineStatus />
         {!storageError && !loading && <span>{uniqueTouched ? `${uniqueTouched} species noticed so far` : 'Made for paying attention.'}</span>}</footer>
     </main>
     {editor && <ObservationEditor row={editor.row} recentPlaces={recentPlaces} onClose={closeEditor} onConflict={() => {
-      void refresh().catch(() => setJournalError('TrailNote could not refresh the journal. Copy any open draft changes before reloading.'))
+      setStorageRetry(count => count + 1)
     }} onChanged={change => {
-      setRows(existing => 'saved' in change ? [...existing.filter(item => item.id !== change.saved.id), change.saved] : existing.filter(item => item.id !== change.deleted))
-      setAnnounce('saved' in change ? 'Observation saved.' : 'Observation deleted.')
+      setAnnounce(change === 'saved' ? 'Observation saved.' : 'Observation deleted.')
     }} />}
   </div>
 }

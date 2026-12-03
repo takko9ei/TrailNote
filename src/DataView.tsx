@@ -5,7 +5,6 @@ import { appendCsv, createCsv, exportCsv, readCsvFile, type CsvPreview } from '.
 import StorageStatus from './StorageStatus'
 import './data.css'
 
-export interface DataViewProps { onChanged?: () => void | Promise<void> }
 type Staged = { format: 'backup'; file: string; preview: BackupPreview } | { format: 'csv'; file: string; preview: CsvPreview }
 
 function download(payload: Blob, name: string) {
@@ -22,7 +21,7 @@ function download(payload: Blob, name: string) {
 const countLabel = (count: number, singular: string, plural = singular + 's') => count === 1 ? singular : plural
 const day = () => new Date().toISOString().slice(0, 10)
 
-export function DataView({ onChanged }: DataViewProps) {
+export function DataView() {
   const [selected, setSelected] = useState<Staged>()
   const [confirmed, setConfirmed] = useState(false)
   const [coordinates, setCoordinates] = useState(false)
@@ -77,8 +76,7 @@ export function DataView({ onChanged }: DataViewProps) {
         message = `Imported ${added} new ${countLabel(added, 'observation')}. Skipped ${duplicates} ${countLabel(duplicates, 'duplicate')} and ${invalid} invalid ${countLabel(invalid, 'row')}.`
       }
       setSelected(undefined); setConfirmed(false)
-      try { await onChanged?.(); setStatus(message) }
-      catch { setStatus(message + ' Reload TrailNote to refresh the journal view.') }
+      setStatus(message)
     })
   }
 
