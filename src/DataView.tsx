@@ -2,6 +2,7 @@ import { useEffect, useRef, useState } from 'react'
 import { Archive, Download, FileSpreadsheet, LockKeyhole, Upload } from 'lucide-react'
 import { exportBackup, inspectRestoreTarget, readBackupFile, restoreBackup, type BackupPreview, type RestoreTarget } from './backup'
 import { appendCsv, createCsv, exportCsv, readCsvFile, type CsvPreview } from './csv'
+import StorageStatus from './StorageStatus'
 import './data.css'
 
 export interface DataViewProps { onChanged?: () => void | Promise<void> }
@@ -167,6 +168,7 @@ export function DataView({ onChanged }: DataViewProps) {
         </button>
       </div>
     </section>}
+    <StorageStatus />
   </section>
 }
 

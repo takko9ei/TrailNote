@@ -29,8 +29,17 @@
 .tn-data-samples time { flex: 0 0 auto; color: #526b5d; }
 .tn-data-issues summary { padding: 7px 0; min-height: 38px; cursor: pointer; color: #764d37; font-size: 13px; }
 .tn-data-issues li { font-size: 13px; margin-block: 5px; color: #694b35; }
+.tn-storage { grid-template-columns: auto minmax(0, 1fr) auto; align-items: start; gap: 12px; }
+.tn-storage-copy { display: grid; gap: 8px; }
+.tn-storage-copy h2 { font-size: clamp(25px, 4vw, 31px); }
+.tn-storage-status strong { font-size: 14px; }
+.tn-storage-status p { margin-top: 3px; }
+.tn-storage button { min-height: 44px; justify-self: start; }
+.tn-storage button[aria-disabled=true] { cursor: default; opacity: .65; border-color: var(--border); }
 @media (max-width: 650px) {
   .tn-data-tiles { grid-template-columns: minmax(0, 1fr); }
   .tn-data-card, .tn-data-review { padding: 15px; }
   .tn-data-hero-mark { width: 46px; height: 46px; }
+  .tn-storage { grid-template-columns: auto minmax(0, 1fr); }
+  .tn-storage button { grid-column: 2; white-space: normal; text-align: center; }
 }

@@ -60,3 +60,7 @@ The scale suite also exercises journal and map pagination and confirms the full 
 ## Original photo preview
 
 Run `npm run test:photo` (optionally with `TRAIL_BROWSER=firefox` or `TRAIL_BROWSER=webkit`). The test uses a valid synthetic PNG, a locally generated, independently decoded 32×24 HEIC, and a deliberately malformed attachment. It verifies keyboard activation and focus return, preserving a draft when a nested photo dialog closes, narrow widths, and exact original downloads for all three files. Lack of an HEIC decoder is allowed only if the fallback message appears and the unmodified original downloads. The offline suite additionally disconnects the server and checks a saved original can still be previewed and downloaded. A real iPhone camera and physical iOS Safari are not covered.
+
+## Device storage
+
+Run `npm run test:durability` with Chromium. It checks 390px status, a real read-only `persisted()` query, and injected grant, deny, rejection and absent-API outcomes. Only a trusted button activation may call `persist()`; opening Data, saving observations, reloads and file backups must not call it. The same fixture verifies record reload and backup integrity regardless of outcome. The test does not prove a real browser will grant persistence or simulate actual operating-system storage eviction.

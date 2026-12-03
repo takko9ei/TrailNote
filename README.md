@@ -37,6 +37,9 @@ Open the production build once while online and wait for **Ready to use offline*
 
 ## Take your data with you
 
+In **Data → Device storage**, TrailNote shows whether this browser has marked the site as persistent. On supported browsers you can choose **Request storage protection**; there is no automatic request. This can protect against automatic cleanup, but not manual data clearing or device loss. If the browser declines, recording and backups still work. Keep a separate backup. See the [Storage Standard](https://storage.spec.whatwg.org/#persistence).
+
+
 - **Full JSON backup:** effective up to 128 MiB (including Base64 photo data), 10,000 observations and 1,000 checklists per file. Includes exact coordinates, original photo bytes and active and archived checklists. Keep the file private if it contains sensitive locations or original photo metadata. Restore previews the file and replaces existing personal records and lists together only after explicit confirmation.
 - **UTF-8 CSV:** use the downloadable template to append valid, nonduplicate observations. Limits: 8 MiB and 10,000 rows. CSV omits photos, checklist data, and original record IDs. Coordinates are omitted on export unless you opt in; place names and notes can still disclose locations. Timestamps must include a timezone.
 - **Counting rules:** samples are not counted. Stats use the viewing device's local calendar, distinguish sightings from individual counts, and combine aliases found in the starter catalog.
@@ -60,6 +63,7 @@ npx playwright install chromium
 npm run test:browser
 npm run test:field
 npm run test:photo
+npm run test:durability
 npm run test:archive
 ```
 
