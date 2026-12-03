@@ -164,22 +164,38 @@ const origin='http://localhost:4173';
  const [backup]=await Promise.all([page.waitForEvent('download'),page.getByRole('button',{name:'Download backup'}).click()]);
  const backupPath=await backup.path();
  assert.ok(backupPath);
- await page.getByLabel('Open CSV').setInputFiles({name:'more-sightings.csv',mimeType:'text/csv',
-  buffer:Buffer.from('species,observed_at,count,place,latitude,longitude,notes\nBarn Swallow,2026-07-01T06:00:00Z,3,Test River,35.70,139.70,CSV test\nBarn Swallow,2026-07-01T06:00:00Z,3,Test River,35.71,139.71,CSV test\nBad row,not a date,1,,,,\n')});
- await page.getByRole('heading',{name:'Review CSV import'}).waitFor();
- await page.getByRole('button',{name:'Import 2 new rows'}).click();
- await page.getByText(/Imported 2 new observations\. Skipped 0 duplicates and 1 invalid row/).waitFor();
+ const csvInput=page.getByLabel('Open CSV');
+ const backupInput=page.getByLabel('Open backup');
+ const stage=async(input,file,heading)=>{
+  await input.focus();
+  await input.setInputFiles(file);
+  const review=page.getByRole('region',{name:heading});
+  await review.waitFor();
+  assert.equal(await review.evaluate(element=>element===document.activeElement),true);
+ };
+ const finishReview=async(button,message,target)=>{
+  await page.getByRole('button',{name:button}).press('Enter');
+  await page.getByText(message).waitFor();
+  assert.equal(await target.evaluate(element=>element===document.activeElement),true,`focus returns to file input after ${button}`);
+ };
+ const csvFile={name:'more-sightings.csv',mimeType:'text/csv',
+  buffer:Buffer.from('species,observed_at,count,place,latitude,longitude,notes\nBarn Swallow,2026-07-01T06:00:00Z,3,Test River,35.70,139.70,CSV test\nBarn Swallow,2026-07-01T06:00:00Z,3,Test River,35.71,139.71,CSV test\nBad row,not a date,1,,,,\n')};
+ await stage(csvInput,csvFile,'Review CSV import');
+ await finishReview('Cancel preview','Import preview discarded. No records changed.',csvInput);
+ await stage(csvInput,csvFile,'Review CSV import');
+ await finishReview('Import 2 new rows',/Imported 2 new observations\. Skipped 0 duplicates and 1 invalid row/,csvInput);
  await nav.getByRole('link',{name:'Journal',exact:true}).click();
  await page.getByRole('button',{name:'Barn Swallow',exact:true}).first().waitFor();
  assert.equal(await page.getByRole('button',{name:'Barn Swallow',exact:true}).count(),2);
  await nav.getByRole('link',{name:'Data',exact:true}).click();
- await page.getByLabel('Open backup').setInputFiles({name:'trailnote-smoke.json',mimeType:'application/json',buffer:fs.readFileSync(backupPath)});
- await page.getByRole('heading',{name:'Review backup restore'}).waitFor();
+ const backupFile={name:'trailnote-smoke.json',mimeType:'application/json',buffer:fs.readFileSync(backupPath)};
+ await stage(backupInput,backupFile,'Review backup restore');
+ await finishReview('Cancel preview','Import preview discarded. No records changed.',backupInput);
+ await stage(backupInput,backupFile,'Review backup restore');
  const restore=page.getByRole('button',{name:'Replace with this backup'});
  assert.equal(await restore.isEnabled(),false);
  await page.getByRole('checkbox',{name:/I understand that restore replaces/}).check();
- await restore.click();
- await page.getByText(/Restored 1 observation and 1 checklist/).waitFor();
+ await finishReview('Replace with this backup',/Restored 1 observation and 1 checklist/,backupInput);
  assert.equal(await page.evaluate(()=>document.documentElement.scrollWidth===innerWidth),true);
  await nav.getByRole('link',{name:'Journal',exact:true}).click();
  await page.getByRole('button',{name:'Common Kingfisher'}).waitFor();

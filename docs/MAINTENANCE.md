@@ -53,6 +53,14 @@ Both new tests failed on the previous code and passed with the fix. They cover m
 
 At 320 px, Arrow Up in a six-suggestion result selected the last species while leaving it below the visible menu. The browser now scrolls only that menu when the active option changes. The input retains keyboard focus and the editor does not move. A changed query starts its result list at the top. No changes to search scoring, saved observations, or interactions with the rest of the form.
 
-Added a production browser check that fails on the old build. It verifies wrap in both directions, active option visibility, unchanged editor scroll, retained input focus and Escape to close; the existing multilingual selection and Enter check still run. Lint, 52 unit tests, production build, Chromium smoke and offline checks passed.
+Added a production browser check that fails on the old build. It verifies wrap in both directions, active option visibility, unchanged editor scroll, retained input focus and Escape to close; the existing multilingual selection and Enter check still run. Lint, 52 unit tests, production build, Chromium smoke and offline checks passed. [Hosted CI passed](https://github.com/takko9ei/TrailNote/actions/runs/47170170581); Firefox and Linux WebKit also passed smoke with the keyboard checks.
 
 **Next round:** ensure GitHub automation passed, then look at keyboard focus after ending an import review. At 390 px pressing Enter on either Cancel preview or Import in the CSV review returned focus to the document body. Verify recovery for both CSV and backup flows without changing any data-operation safeguards.
+
+### Round 6: preserve focus after file review (Dec 4, 04:00 JST)
+
+When a keyboard user closed a completed or cancelled import review, the focused button disappeared and focus fell back to the document. The matching file picker now receives focus after the review closes and file inputs are available again. If the user moves focus elsewhere while a write is pending, the completion does not steal it. Confirmation, transaction, failure and visible result behavior are unchanged.
+
+The production regression failed against the old build and passed with the fix for keyboard cancel and apply on both CSV and JSON. A separate Chromium check held a synthetic IndexedDB write, moved focus to Journal, then released the transaction and verified focus stayed on Journal. Lint, 52 unit tests, production build, Chromium smoke/offline and live two-tab checks passed.
+
+**Next round:** do a fresh-checkout file-path regression on the current tree with the larger synthetic archive and near-limit backups. Verify the hosted check and preserve the case counts and byte comparisons; change product code only if a meaningful issue is reproduced.

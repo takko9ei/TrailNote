@@ -1,4 +1,4 @@
-import { useEffect, useRef, useState } from 'react'
+import { useEffect, useLayoutEffect, useRef, useState } from 'react'
 import { Archive, Download, FileSpreadsheet, LockKeyhole, Upload } from 'lucide-react'
 import { BackupLimitError, backupSizeSummary, exportBackup, formatBackupBytes, inspectBackupSize, inspectRestoreTarget, readBackupFile, restoreBackup, type BackupPreview, type RestoreTarget } from './backup'
 import { appendCsv, createCsv, exportCsv, readCsvFile, type CsvPreview } from './csv'
@@ -31,10 +31,19 @@ export function DataView() {
   const [busy, setBusy] = useState(false)
   const pending = useRef(false)
   const review = useRef<HTMLElement>(null)
+  const backupInput = useRef<HTMLInputElement>(null)
+  const csvInput = useRef<HTMLInputElement>(null)
+  const returnTo = useRef<Staged['format']>(undefined)
 
   useEffect(() => {
     if (selected) review.current?.focus()
   }, [selected])
+  useLayoutEffect(() => {
+    if (selected || busy || !returnTo.current) return
+    const input = returnTo.current === 'backup' ? backupInput.current : csvInput.current
+    returnTo.current = undefined
+    if (document.activeElement === document.body) input?.focus()
+  }, [selected, busy])
 
   async function perform(action: () => Promise<void>) {
     if (pending.current) return
@@ -58,25 +67,42 @@ export function DataView() {
   }
 
   function dismiss() {
+    if (selected) returnTo.current = selected.format
     setSelected(undefined); setConfirmed(false); setError(''); setStatus('Import preview discarded. No records changed.')
   }
 
   function saveImport() {
     if (!selected || (selected.format === 'backup' && !confirmed)) return
     void perform(async () => {
-      let message = ''
-      if (selected.format === 'backup') {
-        await restoreBackup(selected.preview, undefined, current)
-        const { observations, checklists } = selected.preview
-        message = `Restored ${observations.length} ${countLabel(observations.length, 'observation')} and ${checklists.length} ${countLabel(checklists.length, 'checklist')}.`
-      } else {
-        const { added, skipped } = await appendCsv(selected.preview)
-        const duplicates = selected.preview.duplicates + skipped
-        const invalid = selected.preview.issues.length
-        message = `Imported ${added} new ${countLabel(added, 'observation')}. Skipped ${duplicates} ${countLabel(duplicates, 'duplicate')} and ${invalid} invalid ${countLabel(invalid, 'row')}.`
+      const pane = review.current
+      const beganInReview = document.activeElement === document.body || pane?.contains(document.activeElement)
+      let focusedOutside = false
+      const followFocus = (event: FocusEvent) => {
+        if (event.target instanceof Node && event.target !== document.body && !pane?.contains(event.target)) focusedOutside = true
       }
-      setSelected(undefined); setConfirmed(false)
-      setStatus(message)
+      // A browser may blur the disabled Apply button to body. Distinguish that
+      // from the user actually moving focus to a control outside the preview.
+      document.addEventListener('focusin', followFocus)
+      try {
+        let message = ''
+        if (selected.format === 'backup') {
+          await restoreBackup(selected.preview, undefined, current)
+          const { observations, checklists } = selected.preview
+          message = `Restored ${observations.length} ${countLabel(observations.length, 'observation')} and ${checklists.length} ${countLabel(checklists.length, 'checklist')}.`
+        } else {
+          const { added, skipped } = await appendCsv(selected.preview)
+          const duplicates = selected.preview.duplicates + skipped
+          const invalid = selected.preview.issues.length
+          message = `Imported ${added} new ${countLabel(added, 'observation')}. Skipped ${duplicates} ${countLabel(duplicates, 'duplicate')} and ${invalid} invalid ${countLabel(invalid, 'row')}.`
+        }
+        if (pane?.contains(document.activeElement) || (beganInReview && !focusedOutside && document.activeElement === document.body)) {
+          returnTo.current = selected.format
+        }
+        setSelected(undefined); setConfirmed(false)
+        setStatus(message)
+      } finally {
+        document.removeEventListener('focusin', followFocus)
+      }
     })
   }
 
@@ -99,7 +125,7 @@ export function DataView() {
             download(backup, `trailnote-backup-${day()}.json`)
             setStatus(`Backup file prepared for download. Full backup size: ${formatBackupBytes(backup.size)}.`)
           })}><Download size={16} aria-hidden /> Download backup</button>
-          <label className={`secondary tn-data-file${busy ? ' tn-data-file-disabled' : ''}`}><Upload size={16} aria-hidden /> Open backup<input type="file" disabled={busy} accept=".json,application/json" onChange={event => {
+          <label className={`secondary tn-data-file${busy ? ' tn-data-file-disabled' : ''}`}><Upload size={16} aria-hidden /> Open backup<input ref={backupInput} type="file" disabled={busy} accept=".json,application/json" onChange={event => {
             const input = event.currentTarget; selectFile('backup', input.files?.[0]); input.value = ''
           }} /></label>
         </div>
@@ -121,7 +147,7 @@ export function DataView() {
             download(await exportCsv(coordinates), `trailnote-observations-${day()}.csv`)
             setStatus('CSV prepared for download.')
           })}><Download size={16} aria-hidden /> Download CSV</button>
-          <label className={`secondary tn-data-file${busy ? ' tn-data-file-disabled' : ''}`}><Upload size={16} aria-hidden /> Open CSV<input type="file" disabled={busy} accept=".csv,text/csv" onChange={event => {
+          <label className={`secondary tn-data-file${busy ? ' tn-data-file-disabled' : ''}`}><Upload size={16} aria-hidden /> Open CSV<input ref={csvInput} type="file" disabled={busy} accept=".csv,text/csv" onChange={event => {
             const input = event.currentTarget; selectFile('csv', input.files?.[0]); input.value = ''
           }} /></label>
         </div>
