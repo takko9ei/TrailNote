@@ -32,3 +32,11 @@ Added [GitHub CI](https://github.com/takko9ei/TrailNote/actions/workflows/ci.yml
 Verified a clean install and the complete local test sequence on Node 22.12.0 with available Chromium. The first [GitHub-hosted run](https://github.com/takko9ei/TrailNote/actions/runs/47132986775) independently passed all steps, including installation of its lockfile-matched Chromium, all 50 unit tests, and the production/offline browser checks. No app code, database, or hosting settings changed.
 
 **Next round:** a separate Chromium reproduction at 390 px showed that reloading while a new observation has unsaved text silently drops the draft. Existing saved entries were not affected by this reproduction. Protect the deliberate browser reload/leave path where a browser supports it; do not persist drafts silently or promise mobile process-kill recovery. Verify staying preserves unsaved fields, leaving remains possible, and clean or successfully saved forms do not prompt.
+
+### Round 3: warn before losing a draft (Dec 4, 01:00 JST)
+
+The production editor now asks the browser for a native leave warning only while an observation is dirty. A failed or pending save keeps the protection; a committed save, explicit discard or successful deletion removes it with the editor. No draft is written to disk and the saved-data format did not change. Browser prompt wording is not customizable, and an OS force-close or process kill on mobile can still bypass it.
+
+The added Chromium regression fails against the previous production build because no dialog appears. Against the repair it verifies that dismissing the native prompt keeps the species and notes, accepting it allows reload, and a pristine or successfully saved editor does not prompt. Cloud lint, 50 unit tests, production build, Chromium smoke and offline checks, and the independent two-tab stale-edit regression passed.
+
+**Next round:** verify this commit's hosted CI; inspect another data-safety or narrow-screen issue only if it can be reproduced. Prioritize the backup/CSV and field editing paths over cosmetic changes.

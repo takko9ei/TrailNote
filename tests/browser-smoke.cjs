@@ -25,6 +25,12 @@ const origin='http://localhost:4173';
    context = await browser.newContext({ viewport });
   }
   const page = await context.newPage();
+ const unloadPrompts=[];
+ let stayOnReload=false;
+ if (engine==='chromium') page.on('dialog',dialog=>{
+  unloadPrompts.push(dialog.type());
+  return stayOnReload ? dialog.dismiss() : dialog.accept();
+ });
  const screenshots = process.env.TRAIL_SCREENSHOTS;
  if (screenshots) fs.mkdirSync(screenshots, { recursive: true });
  const errors=[];
@@ -60,11 +66,24 @@ const origin='http://localhost:4173';
  assert.equal(await species.inputValue(),'Common Kingfisher');
  await page.getByLabel('Place',{exact:true}).fill('Test River');
  await page.getByLabel('Field notes').fill('Blue flash near a willow.');
+ if (engine==='chromium') {
+  // Native prompts require a real interaction (the editor was opened by a click).
+  stayOnReload=true;
+  const [prompt]=await Promise.all([
+   page.waitForEvent('dialog',{timeout:5000}),
+   page.evaluate(()=>{ setTimeout(()=>location.reload(),0); }),
+  ]);
+  assert.equal(prompt.type(),'beforeunload');
+  assert.equal(await species.inputValue(),'Common Kingfisher');
+  assert.equal(await page.getByLabel('Field notes').inputValue(),'Blue flash near a willow.');
+  stayOnReload=false;
+ }
  await page.locator('input[type=file]').setInputFiles({name:'river.png',mimeType:'image/png',buffer:Buffer.from('iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAIAAACQd1PeAAAADElEQVR4nGOwzQsFAAHsAQEMctWhAAAAAElFTkSuQmCC','base64')});
  await page.getByRole('button',{name:'Save observation'}).click();
  await page.getByRole('button',{name:'Common Kingfisher'}).waitFor();
  await page.reload();
  await page.getByRole('button',{name:'Common Kingfisher'}).waitFor();
+ if (engine==='chromium') assert.deepEqual(unloadPrompts,['beforeunload'],'saved forms must not prompt again');
  await page.locator('article img').waitFor();
  await page.getByRole('searchbox').fill('willow');
  assert.equal(await page.getByRole('article').count(),1);
@@ -143,8 +162,20 @@ const origin='http://localhost:4173';
  await page.getByRole('button',{name:'Delete',exact:true}).click();
  await page.getByRole('button',{name:'Delete observation',exact:true}).click();
  await page.getByRole('heading',{name:/Every journal starts/}).waitFor();
+ if (engine==='chromium') {
+  await page.getByRole('button',{name:'New observation'}).click();
+  await page.getByRole('dialog',{name:'New observation'}).waitFor();
+  await page.reload();
+  assert.deepEqual(unloadPrompts,['beforeunload'],'an untouched open editor must not prompt');
+  await page.getByRole('button',{name:'New observation'}).click();
+  await page.getByLabel('Field notes').fill('Intentional discard by reload');
+  await page.reload();
+  await page.getByRole('heading',{name:/Every journal starts/}).waitFor();
+  assert.equal(await page.getByRole('dialog',{name:'New observation'}).isVisible(),false);
+  assert.deepEqual(unloadPrompts,['beforeunload','beforeunload'],'confirming the browser prompt must allow reload');
+ }
  assert.deepEqual(errors,[]);
- console.log(`Browser smoke passed (${engine}): journal/photo persistence, map marker editing, checklist persistence, ranked stats, CSV import, atomic backup restore, 390px layout.`);
+ console.log(`Browser smoke passed (${engine}): journal/photo persistence, map marker editing, checklist persistence, ranked stats, CSV import, atomic backup restore, 390px layout.${engine==='chromium'?' Native draft warning passed.':''}`);
  } finally {
   try { await context?.close(); }
   finally {

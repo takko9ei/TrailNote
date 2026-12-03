@@ -35,6 +35,8 @@ Tap a journal thumbnail to open the lead photo, or tap an attachment in the edit
 
 If another tab changes or removes an observation while you are editing it, TrailNote blocks a stale save or delete and leaves your draft open. Copy any changes you want to keep, close the stale editor, then reopen the latest observation.
 
+When an observation has unsaved edits, supported browsers warn before reloading or leaving the page. This is not autosave: save your observation before closing the app, especially on mobile, where the operating system can stop the browser without a warning.
+
 ## Use TrailNote offline
 
 Open the production build once while online and wait for **Ready to use offline** in the footer. Offline reloads, photo writing, maps, checklists, stats and data downloads can then work on that same origin. Use HTTPS or localhost; `npm run dev` intentionally does not register an offline worker. Keep the published files together and do not delete an older deployment's hashed assets while an update is in progress. An update waits for all TrailNote tabs to close rather than reloading a form with unsaved changes. Site data and cached app files are still subject to browser storage limits.

@@ -134,6 +134,17 @@ function ObservationEditor({ row, recentPlaces, onClose, onChanged, onConflict }
   const suggestions = useMemo(() => findTaxa(species), [species])
   const showSuggestions = suggestionsOpen && suggestions.length > 0
   useEffect(() => {
+    if (!dirty) return
+    const warnAboutDraft = (event: BeforeUnloadEvent) => {
+      event.preventDefault()
+      event.returnValue = true
+    }
+    // Keep the warning through failed or still-pending writes. A committed save,
+    // confirmed discard, or successful deletion unmounts the editor and removes it.
+    window.addEventListener('beforeunload', warnAboutDraft)
+    return () => window.removeEventListener('beforeunload', warnAboutDraft)
+  }, [dirty])
+  useEffect(() => {
     const element = dialog.current
     element?.showModal()
     speciesInput.current?.focus({ preventScroll: true })
