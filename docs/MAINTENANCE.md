@@ -134,3 +134,11 @@ An empty map no longer captures touch drags or suppresses native page gestures. 
 The new production Chromium regression in `tests/map-browser.cjs` rejected the old build. On a 320 × 568 touch profile, the original swipe was stranded at scroll position 261; the same swipe now reaches 348, the bottom of the page. In the same test, a synthetic saved pin could still be panned without scrolling the page; no third-party requests or script errors. Map and field suites also passed under Node 22.12.0; lint, 56 unit tests, production smoke and offline checks passed. Touch emulation was used; physical iPhone Safari remains unverified.
 
 **Next round:** bring the opt-in map touch and field validation checks into hosted CI without a second build. Both found reproducible mobile failures during this maintenance window; together they ran in about nine seconds in the clean Node 22.12.0 cloud check. Confirm the exact GitHub Actions run, not just a local result.
+
+### Round 16: run the mobile regressions in hosted CI (Dec 4, 14:00 JST)
+
+On pushes and pull requests, hosted CI now runs the map touch and field-entry suites immediately after the existing production smoke/offline step, reusing its single build. No workflow privileges, dependencies, or application files changed. This keeps both the empty-map swipe and the hidden invalid-coordinate regressions covered on subsequent changes; pinned gesture behavior and location opt-in/denial are tested too.
+
+An isolated checkout on Node 22.12.0 installed cleanly and passed lint, all 56 unit tests and the full browser command sequence. The two added suites took 4.2 s and 3.3 s on the local cached shell (151). The cloud machine's Playwright CDN download for the lockfile's shell (159) got HTTP 403; the exact hosted run is the acceptance gate for the pinned browser. This remains test-environment coverage, not physical Safari or GPS validation.
+
+**Next round:** verify that a full backup's destructive replacement rolls back in a production browser when a genuine IndexedDB transaction aborts after clearing old data and before inserting all restored rows. Compare the next backup to the original, including attached bytes and checklists, then lift the fault and verify one explicit retry replaces the data. Use only isolated synthetic journals.

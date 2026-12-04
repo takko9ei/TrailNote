@@ -28,3 +28,7 @@ jobs:
         run: npm exec -- playwright install --with-deps --only-shell chromium
       - name: Build and test the production app in Chromium
         run: npm run test:browser
+      - name: Test mobile map gestures
+        run: node tests/map-browser.cjs
+      - name: Test mobile field entry and location permission
+        run: node tests/field-browser.cjs
