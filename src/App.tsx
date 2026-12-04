@@ -104,7 +104,14 @@ type JournalChange = 'saved' | 'deleted'
 function storageProblem(cause: unknown, action: 'save' | 'delete') {
   const name = cause && typeof cause === 'object' && 'name' in cause ? cause.name : undefined
   const lead = action === 'save' ? 'Observation not saved. Your draft is still open.' : 'Observation not deleted.'
-  if (name === 'QuotaExceededError') return lead + ' Browser storage is full. Free space or remove an attachment, then try again.'
+  // Dexie can wrap a native commit-time quota failure in an AbortError.
+  // An ordinary abort on its own is not proof of storage pressure.
+  const inner = name === 'AbortError' && cause && typeof cause === 'object' && 'inner' in cause ? cause.inner : undefined
+  const quota = name === 'QuotaExceededError' ||
+    (inner && typeof inner === 'object' && 'name' in inner && inner.name === 'QuotaExceededError')
+  if (quota) return lead + (action === 'save'
+    ? ' Browser storage is full. Free up device space or remove an attachment from this draft, then try again.'
+    : ' Browser storage is full. Free up device space, then try again.')
   if (name === 'SecurityError' || name === 'InvalidStateError') return lead + ' Allow this site to store data, then try again.'
   return lead + ' The browser could not finish the storage operation. Try again.'
 }

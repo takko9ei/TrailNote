@@ -174,3 +174,11 @@ When the complete files were served, the next update waited for the tab with an 
 The limit must be in effect before the database opens in the new browser session: lowering the reported quota in an already-open ephemeral profile did not make the first write fail. The reproducible persistent-profile test (`npm run build && node tests/quota-browser.cjs`) now runs in hosted Chromium CI. Its generic storage error correctly avoids claiming success but did not name storage pressure, unlike a synthetic named quota exception. This test does not establish how a phone behaves when its physical disk fills.
 
 **Next round:** inspect the browser errors emitted in the proven failed-save path. Distinguish a demonstrated quota signal from an ambiguous abort before changing guidance. If the browser is ambiguous, preserve accurate wording and prioritize independent keyboard and mobile accessibility checks over a heuristic.
+
+### Round 21: use the native quota cause instead of the generic wrapper (Dec 4, 19:00 JST)
+
+[Round 20 hosted CI](https://github.com/takko9ei/TrailNote/actions/runs/47302118512) passed. In the persistent Chromium quota test, the write request reported success but its enclosing transaction aborted with a native `QuotaExceededError`. Dexie surfaced that reason as the inner error of an `AbortError`. The observation editor now recognizes this specific wrapped cause, tells the user the draft is intact, and offers freeing device space or removing an attachment from that draft. An ordinary abort still gets neutral guidance. There are no quota estimates, database changes or automatic retries.
+
+The stronger production regression failed against the old message and passed with the change on Node 22.12.0. It checks that the focused alert names storage pressure, the exact original journal is unchanged, and the retry only saves once. Lint, all 56 unit tests, build and the independent denied-storage and generic-abort browser checks passed.
+
+**Next round:** a separate keyboard script could not confirm focus after discarding a draft at 320 px. Compare direct focus and actual tab order at 320, 390 and 1440 px before deciding whether the application or the script is wrong. Preserve correct focus after closing the form, and retest keyboard validation using real input actions.
