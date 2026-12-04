@@ -191,9 +191,58 @@ async function lateLocation(browser) {
   } finally { await context.close() }
 }
 
+async function collapsedInvalidCoordinates(browser) {
+  const { page, context, verify } = await fixture(browser, 'granted')
+  try {
+    const entry = await add(page)
+    const species = 'Field fixture coordinate correction'
+    await setSpecies(entry, species)
+    await place(entry).fill('Synthetic Marsh')
+    await openCoordinates(entry)
+    const coordinates = entry.locator('details.coordinates')
+    const summary = coordinates.locator('summary')
+    await lat(entry).fill('35.5')
+    await lng(entry).fill('139.5')
+    const consoleErrors = []
+    page.on('console', message => { if (message.type() === 'error') consoleErrors.push(message.text()) })
+    const coordState = input => input.evaluate(field => ({
+      focused: field === document.activeElement,
+      rangeOverflow: field.validity.rangeOverflow,
+      hasMessage: field.validationMessage.length > 0,
+    }))
+    for (const [invalid, value, correction] of [[lat(entry), '91', '35.5'], [lng(entry), '181', '139.5']]) {
+      await invalid.fill(value)
+      await summary.click()
+      assert.equal(await coordinates.evaluate(node => node.open), false)
+      if (value === '91') await button(entry, 'Save observation').click()
+      else await place(entry).press('Enter')
+      assert.equal(await coordinates.evaluate(node => node.open), true, 'reveal collapsed coordinates before native validation focuses an invalid field')
+      assert.deepEqual(await coordState(invalid), { focused: true, rangeOverflow: true, hasMessage: true })
+      assert.equal(await entry.getByRole('combobox', { name: 'Species' }).inputValue(), species)
+      assert.equal(await place(entry).inputValue(), 'Synthetic Marsh')
+      assert.equal(await invalid.inputValue(), value)
+      assert.equal(await button(page, species).count(), 0, 'invalid draft is not committed')
+      await invalid.fill(correction)
+    }
+    assert.deepEqual(consoleErrors, [], 'validation must not attempt to focus a hidden field')
+    await summary.click()
+    await save(entry)
+    assert.deepEqual(await requests(page), [], 'manual entry and validation do not request device location')
+    await page.reload()
+    await button(page, species).click()
+    const saved = editor(page, 'Edit observation')
+    await openCoordinates(saved)
+    assert.equal(await lat(saved).inputValue(), '35.5')
+    assert.equal(await lng(saved).inputValue(), '139.5')
+    assert.deepEqual(await requests(page), [])
+    verify()
+    console.log('PASS collapsed invalid 390px: lat/lon revealed and focused, draft preserved, corrected coordinates persist')
+  } finally { await context.close() }
+}
+
 ;(async () => {
   assert.ok(fs.existsSync(path.join(dist, 'index.html')), 'Run npm run build before the field browser regression.')
   const browser = await chromium.launch({ executablePath: process.env.CHROME_PATH || undefined, args: ['--disable-background-networking'] })
-  try { await granted(browser); await denied(browser); await lateLocation(browser) }
+  try { await granted(browser); await denied(browser); await lateLocation(browser); await collapsedInvalidCoordinates(browser) }
   finally { await browser.close() }
 })().catch(error => { console.error(error); process.exitCode = 1 })

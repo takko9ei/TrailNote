@@ -114,6 +114,7 @@ function ObservationEditor({ row, recentPlaces, onClose, onChanged, onConflict }
   const confirmationDialog = useRef<HTMLDialogElement>(null)
   const speciesInput = useRef<HTMLInputElement>(null)
   const speciesOptions = useRef<HTMLUListElement>(null)
+  const coordinatesPanel = useRef<HTMLDetailsElement>(null)
   const errorText = useRef<HTMLParagraphElement>(null)
   const writing = useRef(false)
   const cancelDeviceRequest = useRef<(() => void) | undefined>(undefined)
@@ -223,6 +224,12 @@ function ObservationEditor({ row, recentPlaces, onClose, onChanged, onConflict }
   function chooseTaxon(name: string) {
     setSpecies(name); setDirty(true); setSuggestionsOpen(false); setActiveSuggestion(-1)
   }
+  function revealInvalidCoordinates() {
+    const panel = coordinatesPanel.current
+    // WebKit may already have marked hidden controls as unfocusable when the invalid event fires.
+    // The submit button's activation (including implicit Enter) runs earlier.
+    if (panel && !panel.open && panel.querySelector('input:invalid')) panel.open = true
+  }
   async function save(event: FormEvent<HTMLFormElement>) {
     event.preventDefault()
     if (writing.current || confirmation || conflict) return
@@ -299,7 +306,7 @@ function ObservationEditor({ row, recentPlaces, onClose, onChanged, onConflict }
           {!!recentPlaces.length && <div className="recent-places" role="group" aria-label="Recent places"><span>Recent places <small>Names only</small></span>
             <div className="recent-place-buttons">{recentPlaces.map(name => <button key={name} type="button" onClick={() => { setPlace(name); setDirty(true) }}>{name}</button>)}</div></div>}
         </div>
-        <details className="coordinates" open={row?.coordinates ? true : undefined}>
+        <details ref={coordinatesPanel} className="coordinates" open={row?.coordinates ? true : undefined}>
           <summary><MapPin size={16} aria-hidden /> Coordinates <small>Optional</small><ChevronDown size={16} aria-hidden /></summary>
           <div className="device-location">
             <div className="device-location-actions"><button className="secondary" type="button" onClick={useDeviceLocation} disabled={locating} aria-describedby="device-location-help"><Crosshair size={16} aria-hidden /> Use device location</button>
@@ -322,7 +329,7 @@ function ObservationEditor({ row, recentPlaces, onClose, onChanged, onConflict }
         </div>
       </fieldset>
       {(error || conflict) && !confirmation && <p role="alert" tabIndex={-1} ref={errorText} className="notice error">{conflict ? 'This observation changed or was removed in another tab or by a restore. Your draft is still open. Copy any changes you want to keep, then close the editor and reopen the latest observation if it still exists.' : error}</p>}
-      <div className="editor-footer">{row && <button type="button" className="text-danger" disabled={busy || conflict} onClick={() => { stopLocation(); setError(''); setConfirmation('delete') }}>Delete</button>}<div className="inline-actions"><button type="button" className="secondary" onClick={requestClose}>Cancel</button><button type="submit" className="primary" disabled={busy || conflict}>{busy ? 'Working…' : 'Save observation'}</button></div></div>
+      <div className="editor-footer">{row && <button type="button" className="text-danger" disabled={busy || conflict} onClick={() => { stopLocation(); setError(''); setConfirmation('delete') }}>Delete</button>}<div className="inline-actions"><button type="button" className="secondary" onClick={requestClose}>Cancel</button><button type="submit" className="primary" disabled={busy || conflict} onClick={revealInvalidCoordinates}>{busy ? 'Working…' : 'Save observation'}</button></div></div>
       <dialog ref={confirmationDialog} role="alertdialog" aria-labelledby="editor-confirm-title" aria-describedby="editor-confirm-description" className="editor-confirm"
         onCancel={event => { event.preventDefault(); event.stopPropagation(); closeConfirmation() }}>
         {confirmation && <>

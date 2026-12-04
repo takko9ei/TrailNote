@@ -110,3 +110,11 @@ An imported timestamp that is outside the normal local editor range now shows it
 The UTC production scenario failed against the old build. It now passes all three-record sort checks, notes-only edits retaining both canonical timestamps down to milliseconds, and explicit valid replacement. New York DST and Tokyo local-year regressions still pass, as do lint, 56 unit tests, field capture, Chromium smoke and offline checks.
 
 **Next round:** repair a common field-entry dead end reproduced on current production Chromium at 390 px: enter latitude 91 and a valid longitude, collapse Coordinates, then save. The app saves nothing but offers no usable error because the first invalid native input is hidden. Reveal the section before native validation focuses the invalid field; keep the draft and all existing validation and no-network behavior.
+
+### Round 13: reveal invalid manual coordinates before validation (Dec 4, 11:00 JST)
+
+Save now opens a collapsed Coordinates section if an input there fails native validation, before the browser chooses an error and focus target. This works with both clicking Save and pressing Enter in the form. Valid coordinates may remain collapsed. Existing limits, optional-coordinate rules and persistence are unchanged; attempting to save an invalid draft does not request device location.
+
+At 390 px the regression failed before the fix. Opening only during the native invalid event worked in Chromium and Firefox but was too late for Linux WPE WebKit; the final fix acts on Save activation and lets the browser validate normally. In the focused production-build checks, all three engines revealed and focused the invalid fields, kept the draft intact, and reopened the corrected values after reload. The Chromium field suite also rechecked permission denial, granted opt-in and late geolocation callbacks. Lint, 56 unit tests, production smoke and offline checks passed. Physical iPhone Safari was not tested.
+
+**Next round:** independently rerun production multi-tab acceptance from the published tree. Prioritize stale edits and deletes spanning backup restore, and verify the second tab retains its draft while the committed journal remains unchanged. Record the observed results; change code only if a regression is reproducible.
