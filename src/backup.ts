@@ -1,12 +1,11 @@
 import { validateChecklist, replaceAllChecklists, type Checklist } from './checklists'
 import { db, type TrailDatabase } from './db'
 import { MAX_PHOTOS, MAX_PHOTO_BYTES, normalizeSearch, type Observation, type Photo } from './model'
+import { bothObservationLimits, keepExistingCopies, MAX_BACKUP_BYTES, MAX_BACKUP_CHECKLISTS, MAX_BACKUP_OBSERVATIONS, MAX_CSV_ROWS } from './portableLimits'
+export { MAX_BACKUP_BYTES, MAX_BACKUP_CHECKLISTS, MAX_BACKUP_OBSERVATIONS } from './portableLimits'
 
 export const BACKUP_FORMAT = 'trailnote-backup'
 export const BACKUP_VERSION = 1
-export const MAX_BACKUP_BYTES = 128 * 1024 * 1024
-export const MAX_BACKUP_OBSERVATIONS = 10_000
-export const MAX_BACKUP_CHECKLISTS = 1000
 const imageTypes = new Set(['image/jpeg', 'image/png', 'image/gif', 'image/webp', 'image/avif', 'image/heic', 'image/heif'])
 const photoExt = /\.(?:jpe?g|png|webp|gif|avif|heic|heif)$/i
 const base64Syntax = /^[A-Za-z0-9+/]+={0,2}$/
@@ -32,9 +31,13 @@ export function backupSizeSummary(size: BackupSize): string {
 }
 export class BackupLimitError extends Error {
   constructor(public readonly size: BackupSize) {
-    super(`This full backup exceeds TrailNote’s ${size.encodedBytes > MAX_BACKUP_BYTES
-      ? '128 MiB limit for one JSON backup'
-      : 'limit of 10,000 observations or 1,000 checklists per backup'}. ${backupSizeSummary(size)} No records changed. Keep the journal on this device and keep any existing backups. You can download a CSV of the observations, but it does not include original photos or checklists.`)
+    const limit = size.observationCount > MAX_BACKUP_OBSERVATIONS ? '10,000-observation limit for one JSON backup'
+      : size.checklistCount > MAX_BACKUP_CHECKLISTS ? '1,000-checklist limit for one JSON backup'
+      : '128 MiB limit for one JSON backup'
+    const fallback = size.observationCount > MAX_BACKUP_OBSERVATIONS && size.observationCount > MAX_CSV_ROWS
+      ? bothObservationLimits
+      : 'If it fits the CSV limits (10,000 observations and 8 MiB), you can download a CSV of the observations, but it does not include original photos or checklists.'
+    super(`This full backup exceeds TrailNote’s ${limit}. ${backupSizeSummary(size)} ${fallback} ${keepExistingCopies}`)
     this.name = 'BackupLimitError'
   }
 }

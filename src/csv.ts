@@ -1,10 +1,10 @@
 import { db, type TrailDatabase } from './db'
 import { normalizeSearch, type Observation } from './model'
 import { validateObservationFields } from './backup'
+import { bothObservationLimits, keepExistingCopies, MAX_BACKUP_OBSERVATIONS, MAX_CSV_BYTES, MAX_CSV_ROWS } from './portableLimits'
+export { MAX_CSV_BYTES, MAX_CSV_ROWS } from './portableLimits'
 
 export const CSV_COLUMNS = ['species', 'observed_at', 'count', 'place', 'latitude', 'longitude', 'notes'] as const
-export const MAX_CSV_BYTES = 8 * 1024 * 1024
-export const MAX_CSV_ROWS = 10_000
 const allowedTypes = new Set(['', 'text/csv', 'text/plain', 'application/csv', 'application/vnd.ms-excel', 'application/octet-stream'])
 const formulaPrefix = /^(?:[\t\r\n]|[\s\u0000-\u001F\u007F]*[=+\-@＝＋－＠])/
 type Column = typeof CSV_COLUMNS[number]
@@ -39,9 +39,13 @@ export function createCsv(rows: readonly Observation[], includeCoordinates = fal
 }
 export async function exportCsv(includeCoordinates = false, database: TrailDatabase = db): Promise<Blob> {
   const personal = (await database.observations.toArray()).filter(row => !row.demo)
-  if (personal.length > MAX_CSV_ROWS) throw new Error('This journal exceeds the 10,000-row CSV limit. Use full backup instead.')
+  const backupHint = 'Use Check backup size to see whether a full JSON backup fits its limits: 10,000 observations, 1,000 checklists, and 128 MiB.'
+  if (personal.length > MAX_CSV_ROWS) {
+    const fallback = personal.length > MAX_BACKUP_OBSERVATIONS ? bothObservationLimits : backupHint
+    throw new Error(`This journal exceeds the 10,000-row CSV limit. ${fallback} ${keepExistingCopies}`)
+  }
   const result = new Blob([createCsv(personal, includeCoordinates)], { type: 'text/csv;charset=utf-8' })
-  if (result.size > MAX_CSV_BYTES) throw new Error('This export exceeds the 8 MiB CSV limit. Use full backup instead.')
+  if (result.size > MAX_CSV_BYTES) throw new Error(`This export exceeds the 8 MiB CSV limit. ${backupHint} ${keepExistingCopies}`)
   return result
 }
 
