@@ -23,6 +23,9 @@ const index = fs.readFileSync(path.join(dist, 'index.html'))
 const nextIndex = Buffer.from(index.toString().replace('</head>', '<meta name="trailnote-test-build" content="next"></head>'))
 const next = { version: production.version + '-next', assets: production.assets.map(([name, digest]) => [name, name === 'index.html' ? hash(nextIndex) : digest]) }
 let serveNextBuild = false
+let assetFault = ''
+const faultedAsset = next.assets.find(([name]) => name.startsWith('assets/MapView-') && name.endsWith('.js'))?.[0]
+const observedAssetFaults = []
 let authorizedNetworkAvailable = true
 const disconnectedNetworkAttempts = []
 const prefix = `trailnote-static:${scope}:`
@@ -31,6 +34,7 @@ const subsequent = prefix + next.version
 const protectedCaches = ['unrelated-test-cache', 'trailnote-static:/another-app/:keep']
 
 assert.ok(production.assets.length > 6)
+assert.ok(faultedAsset, 'a lazy JavaScript chunk is needed to simulate a partial release')
 assert.ok(production.assets.some(([name]) => name.startsWith('assets/MapView-')))
 assert.ok(production.assets.some(([name]) => name.startsWith('assets/DataView-')))
 for (const [name, digest] of production.assets) assert.equal(hash(fs.readFileSync(path.join(dist, name))), digest, 'Integrity must match the exact production file: ' + name)
@@ -47,6 +51,11 @@ const server = createServer((request, response) => {
     response.writeHead(404); return response.end()
   }
   let body = fs.readFileSync(file)
+  if (serveNextBuild && name === faultedAsset && assetFault) {
+    observedAssetFaults.push(assetFault)
+    if (assetFault === 'missing') { response.writeHead(404); return response.end() }
+    body = Buffer.concat([body, Buffer.from('\n/* incomplete-release fixture */\n')])
+  }
   if (serveNextBuild && name === 'index.html') body = nextIndex
   if (serveNextBuild && name === 'offline-assets.js') body = Buffer.from(`self.TRAILNOTE_OFFLINE = ${JSON.stringify(next)};\n`)
   response.writeHead(200, { 'Content-Type': mime[path.extname(file)] ?? 'application/octet-stream', 'Cache-Control': 'no-store' })
@@ -148,7 +157,52 @@ async function run() {
     const expectedOfflineAttempts = ['offline-worker.js', 'offline-assets.js', 'private-http-fixture'].map(name => scope + name)
     assert.ok(disconnectedNetworkAttempts.every(url => expectedOfflineAttempts.includes(url)), JSON.stringify(disconnectedNetworkAttempts))
 
+    // Reject a missing chunk and then a successful HTTP response with the
+    // wrong bytes. A real worker must become redundant, not merely be slow.
+    serveNextBuild = true
+    authorizedNetworkAvailable = true
+    await context.setOffline(false)
+    for (const fault of ['missing', 'wrong bytes']) {
+      assetFault = fault
+      const result = await page.evaluate(async () => {
+        const registration = await navigator.serviceWorker.getRegistration()
+        return new Promise((resolve, reject) => {
+          const timeout = setTimeout(() => reject(new Error('No terminal state for the attempted update')), 12000)
+          registration.addEventListener('updatefound', () => {
+            const candidate = registration.installing
+            const stateChanged = () => {
+              if (!['activated', 'installed', 'redundant'].includes(candidate.state)) return
+              clearTimeout(timeout)
+              candidate.removeEventListener('statechange', stateChanged)
+              resolve(candidate.state)
+            }
+            candidate.addEventListener('statechange', stateChanged)
+            stateChanged()
+          }, { once: true })
+          registration.update().catch(error => { clearTimeout(timeout); reject(error) })
+        })
+      })
+      assert.equal(result, 'redundant', fault)
+      const current = await page.evaluate(async () => {
+        const registration = await navigator.serviceWorker.getRegistration()
+        return { keys: await caches.keys(), waiting: !!registration.waiting, active: !!navigator.serviceWorker.controller }
+      })
+      assert.equal(current.waiting, false, fault)
+      assert.equal(current.active, true, fault)
+      assert.ok(current.keys.includes(previous), fault)
+      assert.ok(!current.keys.includes(subsequent), fault)
+    }
+    assert.deepEqual(observedAssetFaults, ['missing', 'wrong bytes'])
+    assetFault = ''
+    authorizedNetworkAvailable = false
+    await context.setOffline(true)
+    await page.reload()
+    await nav.getByRole('link', { name: 'Map', exact: true }).click()
+    await page.getByRole('button', { name: 'Show Offline test heron at No-network marsh' }).waitFor()
+    assert.equal(await page.locator('meta[name=trailnote-test-build]').count(), 0)
+
     await nav.getByRole('link', { name: 'Journal', exact: true }).click()
+    await page.getByRole('heading', { name: 'Observations', exact: true }).waitFor()
     await page.getByRole('button', { name: 'Offline test heron' }).click()
     const draft = page.getByLabel('Field notes')
     await draft.fill('Unsaved update lifecycle check')
@@ -171,8 +225,14 @@ async function run() {
     await standby.goto(origin + scope + '#journal')
     await standby.getByRole('button', { name: 'Offline test heron' }).waitFor()
     assert.equal(await standby.locator('meta[name=trailnote-test-build]').getAttribute('content'), 'next')
+    await standby.getByRole('navigation', { name: 'Workspace' }).getByRole('link', { name: 'Data', exact: true }).click()
+    const [afterUpdate] = await Promise.all([
+      standby.waitForEvent('download'), standby.getByRole('button', { name: /download.*backup/i }).click(),
+    ])
+    const updated = JSON.parse(fs.readFileSync(await afterUpdate.path(), 'utf8'))
+    assert.deepEqual({ ...updated, exportedAt: portable.exportedAt }, portable, 'the repaired update did not alter the journal or original photo')
     assert.deepEqual(pageErrors, [])
-    console.log(`Offline browser passed (${engine}): real network offline reload, journal/photo CRUD, lazy views/map, backup download, bounded cache, and update waits for unsaved tab closure.`)
+    console.log(`Offline browser passed (${engine}): real network offline reload, journal/photo CRUD, lazy views/map, backup download, bounded cache, rejected incomplete updates, and repaired update waits for unsaved tab closure.`)
   } finally {
     try {
       try { await context?.close() } finally { await browser?.close() }

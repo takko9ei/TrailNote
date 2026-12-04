@@ -158,3 +158,11 @@ The rollback gate passed in [hosted CI](https://github.com/takko9ei/TrailNote/ac
 The focused production regression failed on the previous generic “Transaction aborted” text. It now checks the new notice, independently reloads a second view of the unchanged journal to compare its backup, and explicitly retries from the same preview. Two-tab concurrency regressions separately verify that an old preview still cannot overwrite newer data.
 
 **Next round:** simulate a partial static release under the existing repository-subpath browser fixture. A missing or invalid new asset must not replace a working offline build or its local journal. Verify that correcting the asset permits the next update and preserves the journal. Use isolated synthetic data; do not deploy.
+
+### Round 19: reject incomplete offline updates without losing the working version (Dec 4, 17:00 JST)
+
+[Round 18 hosted CI](https://github.com/takko9ei/TrailNote/actions/runs/47285479997) passed. The existing production offline suite now attempts two partial releases on a local repository subpath: a missing lazy Map chunk (HTTP 404) and a chunk that returns HTTP 200 but does not match its declared digest. In Chromium, Firefox and Linux WPE WebKit, both candidate workers became redundant, their cache was removed, and the old build reopened offline and rendered its saved map pin.
+
+When the complete files were served, the next update waited for the tab with an unsaved edit to close and then activated. A fresh backup from that updated application matched the original observations and original photo exactly, excluding only the export timestamp. This regression runs through the existing hosted offline gate; there was no application change or deployment. Linux WPE WebKit coverage is not physical Safari testing.
+
+**Next round:** use an isolated Chromium storage quota override to attempt to save a new observation with a real synthetic PNG when storage is full. Inspect whether the editor keeps the draft and attachment, whether the old journal remains intact, and whether a single manual retry succeeds when space becomes available. Do not suggest clearing site data.
