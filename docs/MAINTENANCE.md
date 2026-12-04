@@ -126,3 +126,11 @@ A fresh archive of published commit `859384b5c6a7d1188c75adc055d3a85212fc8bb6` w
 The existing live-tab and checklist suites also passed in Firefox and Linux WPE WebKit. In a separate synthetic Chromium check, two tabs each previewed two valid CSV rows sharing one exact point. Concurrent commits reported two inserts in one tab, one insert and one duplicate in the other. All three distinct points and their IDs were identical in backup downloads across reload; a redacted matching row was then skipped. No script errors or external HTTP requests in these scenarios. No application changes were needed. Physical iPhone Safari was not tested.
 
 **Next round:** address a real narrow-screen map gesture conflict. In 320×568 touch emulation with no pins, an ordinary upward swipe starting inside the map could not continue down to the list; the surface consumed the gesture. The same swipe with native vertical panning enabled reached the bottom. First restore natural scrolling in the empty-map state, then check that map gestures remain intact when there are pins. Keep the offline map and data model unchanged.
+
+### Round 15: restore page scrolling over an empty map (Dec 4, 13:00 JST)
+
+An empty map no longer captures touch drags or suppresses native page gestures. When there are pinned sightings, direct touch panning behaves as before. Mouse and keyboard behavior, map buttons, the offline basemap, and storage are unchanged.
+
+The new production Chromium regression in `tests/map-browser.cjs` rejected the old build. On a 320 × 568 touch profile, the original swipe was stranded at scroll position 261; the same swipe now reaches 348, the bottom of the page. In the same test, a synthetic saved pin could still be panned without scrolling the page; no third-party requests or script errors. Map and field suites also passed under Node 22.12.0; lint, 56 unit tests, production smoke and offline checks passed. Touch emulation was used; physical iPhone Safari remains unverified.
+
+**Next round:** bring the opt-in map touch and field validation checks into hosted CI without a second build. Both found reproducible mobile failures during this maintenance window; together they ran in about nine seconds in the clean Node 22.12.0 cloud check. Confirm the exact GitHub Actions run, not just a local result.

@@ -5,6 +5,77 @@ const fs = require('node:fs')
 const origin = 'http://localhost:4173'
 const dist = path.resolve(__dirname, '../dist')
 
+async function mobileEmptyMapScroll(browser) {
+  const context = await browser.newContext({
+    viewport: { width: 320, height: 568 }, isMobile: true, hasTouch: true, deviceScaleFactor: 2, serviceWorkers: 'block',
+  })
+  try {
+    const page = await context.newPage()
+    page.setDefaultTimeout(8000)
+    const external = [], errors = []
+    page.on('pageerror', error => errors.push(error.message))
+    await page.route('**/*', async route => {
+      const url = new URL(route.request().url())
+      if (url.origin !== origin) { external.push(url.origin); return route.abort() }
+      const file = path.resolve(dist, '.' + (url.pathname === '/' ? '/index.html' : url.pathname))
+      if (!file.startsWith(dist + path.sep) || !fs.existsSync(file)) return route.abort()
+      return route.fulfill({ path: file })
+    })
+    await page.goto(origin + '/#map')
+    const map = page.getByRole('region', { name: 'Interactive observation map' })
+    const scroll = () => page.evaluate(() => window.scrollY)
+    const cdp = await context.newCDPSession(page)
+    async function prepareSwipe() {
+      await map.evaluate(el => window.scrollTo(0, el.getBoundingClientRect().top + window.scrollY - 45))
+      const box = await map.boundingBox()
+      assert.ok(box)
+      return { x: Math.round(box.x + box.width * .40), y: Math.round(box.y + box.height * .80) }
+    }
+    async function swipe({ x, y }, dx, dy, steps) {
+      await cdp.send('Input.dispatchTouchEvent', { type: 'touchStart', touchPoints: [{ x, y }] })
+      for (let step = 1; step <= steps; step++) {
+        await cdp.send('Input.dispatchTouchEvent', { type: 'touchMove', touchPoints: [{ x: x + dx * step / steps, y: y + dy * step / steps }] })
+        await new Promise(resolve => setTimeout(resolve, 18))
+      }
+      await cdp.send('Input.dispatchTouchEvent', { type: 'touchEnd', touchPoints: [] })
+    }
+
+    await map.getByText('No pinned sightings yet', { exact: true }).waitFor()
+    const emptyStart = await prepareSwipe()
+    const before = await scroll()
+    assert.ok(await page.evaluate(y => document.documentElement.scrollHeight - innerHeight > y + 25, before), 'leave scroll room below the empty map')
+    await swipe(emptyStart, 0, -176, 11)
+    await page.waitForFunction(y => window.scrollY > y + 25, before, { timeout: 2000 })
+      .catch(() => assert.fail('an ordinary swipe started on the empty map must scroll the page'))
+    assert.equal(await map.evaluate(el => el.classList.contains('is-dragging')), false)
+    const emptyAfter = await scroll()
+
+    await page.getByRole('navigation', { name: 'Workspace' }).getByRole('link', { name: 'Journal', exact: true }).click()
+    await page.getByRole('button', { name: 'New observation', exact: true }).click()
+    const journal = page.getByRole('dialog', { name: 'New observation' })
+    await journal.getByRole('combobox', { name: 'Species' }).fill('Synthetic map drag')
+    await journal.locator('summary').filter({ hasText: 'Coordinates' }).click()
+    await journal.getByLabel('Latitude', { exact: true }).fill('35.5')
+    await journal.getByLabel('Longitude', { exact: true }).fill('139.5')
+    await journal.getByRole('button', { name: 'Save observation', exact: true }).click()
+    await journal.waitFor({ state: 'hidden' })
+    await page.getByRole('navigation', { name: 'Workspace' }).getByRole('link', { name: 'Map', exact: true }).click()
+    const pin = map.getByRole('button', { name: 'Show Synthetic map drag', exact: true })
+    await pin.waitFor()
+    const pinnedStart = await prepareSwipe()
+    const pinStyle = await pin.getAttribute('style')
+    const pinnedScroll = await scroll()
+    await swipe(pinnedStart, 24, -40, 5)
+    await page.waitForFunction(old => document.querySelector('.map-pin')?.getAttribute('style') !== old, pinStyle)
+    assert.notEqual(await pin.getAttribute('style'), pinStyle, 'dragging a pinned map still pans')
+    assert.equal(await scroll(), pinnedScroll, 'pinned map drag is not treated as page scroll')
+    assert.equal(await map.evaluate(el => el.classList.contains('is-dragging')), false)
+    assert.deepEqual(external, [])
+    assert.deepEqual(errors, [])
+    console.log(`Map touch 320 × 568: empty-map swipe scrolled from ${before} to ${emptyAfter}; pinned map still pans with the page stationary.`)
+  } finally { await context.close() }
+}
+
 async function run() {
   const browser = await chromium.launch({ executablePath: process.env.CHROME_PATH || undefined })
   try {
@@ -88,6 +159,7 @@ async function run() {
     assert.deepEqual(errors, [])
     assert.deepEqual(external, [], 'map loads must not call external services')
     console.log('Map browser passed: local atlas, missing and zero coordinates, groups + zoom/pan, record editor, no outside network requests, 390px layout.')
+    await mobileEmptyMapScroll(browser)
   } finally { await browser.close() }
 }
 run().catch(error => { console.error(error); process.exit(1) })

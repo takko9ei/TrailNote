@@ -104,6 +104,7 @@ export default function MapView({ rows, onObservation }: Props) {
   }, [])
 
   function begin(event: PointerEvent<HTMLDivElement>) {
+    if (event.pointerType === 'touch' && !pins.length) return
     if (!event.isPrimary || event.button !== 0 || (event.target as Element).closest('button, a')) return
     gesture.current = { pointer: event.pointerId, x: event.clientX, y: event.clientY, start: camera }
     event.currentTarget.setPointerCapture(event.pointerId)
@@ -146,7 +147,7 @@ export default function MapView({ rows, onObservation }: Props) {
     </header>
     <div className="map-layout">
       <div className="map-panel">
-        <div className={`map-surface${dragging ? ' is-dragging' : ''}`} ref={surface}
+        <div className={`map-surface${pins.length ? '' : ' is-empty'}${dragging ? ' is-dragging' : ''}`} ref={surface}
           role="region" tabIndex={0} aria-label="Interactive observation map" aria-describedby="map-controls-help"
           onPointerDown={begin} onPointerMove={move} onPointerUp={end} onPointerCancel={end} onLostPointerCapture={end} onKeyDown={keys}>
           <BaseMap camera={camera} viewport={viewport} />
