@@ -190,3 +190,11 @@ The stronger production regression failed against the old message and passed wit
 The full keyboard script passed in production Chromium at 320, 390 and 1440 px, including nested modal Escape, delete confirmation, search and workspace navigation. Denied storage and failed-write cases also passed. No application code changed. The browser script now serves the already-built app on an isolated local port when run without a URL and runs in hosted CI. It does not substitute for physical-device or screen-reader checks.
 
 **Next round:** rehearse final handoff from a fresh archive of the published tree on the documented minimum Node version. Build from the lockfile, verify the GitHub run, and repeat photo backup transfer and cross-tab protections. Record measured limitations rather than opening a feature project near the end of this maintenance window.
+
+### Round 23: rehearse handoff from a fresh archive (Dec 4, 21:00 JST)
+
+Built a new archive of the exact published product tree at [`8ed920c`](https://github.com/takko9ei/TrailNote/commit/8ed920c145fe0bf2dd434d7c6ecd75f753dcfca9) on Node 22.12.0. Lockfile install, TypeScript, 56 unit tests, production build, Chromium smoke and real-network offline tests passed. Its exact [GitHub run](https://github.com/takko9ei/TrailNote/actions/runs/47320860005) also passed mobile gestures, location/coordinates, rollback, quota and keyboard steps separately.
+
+From that fresh build, the 7,504,623-byte archive transferred 1,536 synthetic observations across six years, eight checklists and 48 original photos between independent 1440 and 390 px profiles, comparing all portable fields and original bytes. Journal rendering stayed at 24 rows per page. The stale observation, checklist and restore-preview checks, live cross-tab updates, interrupted backup restore and photo retry after a real quota refusal all passed. These are separate from the earlier near-128-MiB boundary check and do not establish mobile-device performance.
+
+**Next round:** verify the README launch and recovery instructions against the tested build, and save the maintenance handoff with clear limits and recommended priorities. No public deployment, new release tag or changes to the backup format are needed.
