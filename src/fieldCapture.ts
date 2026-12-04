@@ -1,4 +1,4 @@
-import { normalizeSearch, type Observation } from './model'
+import { compareObservationTimes, normalizeSearch, type Observation } from './model'
 
 export type DevicePosition = NonNullable<Observation['coordinates']>
 export type LocationResult = { point: DevicePosition } | { error: 'denied' | 'timeout' | 'unavailable' }
@@ -9,7 +9,7 @@ const DEVICE_TIMEOUT = 8000
 export function recentPlaceNames(rows: readonly Observation[], limit = 5): string[] {
   if (limit < 1) return []
   const genuine = rows.filter(row => !row.demo && row.place.trim()).sort((a, b) =>
-    b.observedAt.localeCompare(a.observedAt) || b.updatedAt.localeCompare(a.updatedAt) || a.id.localeCompare(b.id))
+    compareObservationTimes(b.observedAt, a.observedAt) || compareObservationTimes(b.updatedAt, a.updatedAt) || a.id.localeCompare(b.id))
   const keys = new Set<string>()
   const names: string[] = []
   for (const row of genuine) {

@@ -63,6 +63,19 @@ describe('observations', () => {
     expect(select('facade').map(row => row.id)).toEqual(['last'])
     expect(select('最後').map(row => row.id)).toEqual(['last'])
   })
+
+  it('orders expanded UTC years correctly for dates and species ties', () => {
+    const original = buildObservation(draft)
+    const rows = [
+      { ...original, id: 'modern' },
+      { ...original, id: 'upper', observedAt: '+010000-01-01T00:45:06.789Z' },
+      { ...original, id: 'lower', observedAt: '0000-12-31T23:15:12.345Z' },
+    ]
+    const select = createObservationSelector(rows)
+    expect(select('', 'newest').map(row => row.id)).toEqual(['upper', 'modern', 'lower'])
+    expect(select('', 'oldest').map(row => row.id)).toEqual(['lower', 'modern', 'upper'])
+    expect(select('', 'species').map(row => row.id)).toEqual(['upper', 'modern', 'lower'])
+  })
 })
 
 describe('species', () => {

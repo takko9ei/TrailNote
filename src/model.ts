@@ -29,7 +29,7 @@ export function localDateTimeValue(date = new Date()): string {
 function resolveObservationTime(value: string, original?: string): string {
   // The editor shows minutes. A notes-only edit must not round seconds or change
   // which occurrence of a repeated local time the original instant referred to.
-  if (original && value === localDateTimeValue(new Date(original))) return original
+  if (original && value.length === 16 && !value.startsWith('0000') && value === localDateTimeValue(new Date(original))) return original
   if (original === value && Number.isFinite(Date.parse(value))) return original
   const wall = /^(\d{4}-\d{2}-\d{2}T\d{2}:\d{2})(?::(\d{2})(?:\.(\d{1,3}))?)?(Z|[+-]\d{2}:?\d{2})?$/i.exec(value)
   if (!wall || wall[1].startsWith('0000')) throw new Error('Enter a valid date and time.')
@@ -86,6 +86,17 @@ export function normalizeSearch(text: string): string {
   return text.normalize('NFKD').replace(/(\p{Script=Latin})\p{M}+/gu, '$1').normalize('NFC').toLowerCase().trim()
 }
 
+/** Canonical four-digit UTC strings sort lexically; expanded years do not. */
+export function compareObservationTimes(a: string, b: string): number {
+  if (a === b) return 0
+  if (a.length === 24 && b.length === 24 && a.endsWith('Z') && b.endsWith('Z')) return a < b ? -1 : 1
+  const left = Date.parse(a), right = Date.parse(b)
+  if (Number.isFinite(left) && Number.isFinite(right)) return left - right
+  if (Number.isFinite(left)) return 1
+  if (Number.isFinite(right)) return -1
+  return a < b ? -1 : 1
+}
+
 const journalSearchBudget = 12 * 1024 * 1024 // UTF-16 code units, per immutable journal snapshot.
 const journalSearchMaxEntries = 12_000
 
@@ -109,8 +120,8 @@ export function createObservationSelector(rows: readonly Observation[]) {
   return function select(search = '', order: SortOrder = 'newest'): Observation[] {
     if (sortedOrder !== order || !sorted) {
       sorted = [...rows].sort((a, b) => {
-        if (order === 'species') return a.species.localeCompare(b.species) || b.observedAt.localeCompare(a.observedAt)
-        return order === 'oldest' ? a.observedAt.localeCompare(b.observedAt) : b.observedAt.localeCompare(a.observedAt)
+        if (order === 'species') return a.species.localeCompare(b.species) || compareObservationTimes(b.observedAt, a.observedAt)
+        return order === 'oldest' ? compareObservationTimes(a.observedAt, b.observedAt) : compareObservationTimes(b.observedAt, a.observedAt)
       })
       sortedOrder = order
     }

@@ -123,7 +123,12 @@ function ObservationEditor({ row, recentPlaces, onClose, onChanged, onConflict }
   const [locating, setLocating] = useState(false)
   const [locationNote, setLocationNote] = useState('')
   const [species, setSpecies] = useState(row?.species ?? '')
-  const [initialDate] = useState(() => localDateTimeValue(row ? new Date(row.observedAt) : undefined))
+  const [initialDate] = useState(() => {
+    const date = row ? new Date(row.observedAt) : new Date()
+    const year = date.getFullYear()
+    return year >= 1 && year <= 9999 ? localDateTimeValue(date) : ''
+  })
+  const retainOriginalDate = !!row && initialDate === ''
   const [photos, setPhotos] = useState<Photo[]>(row?.photos ?? [])
   const [suggestionsOpen, setSuggestionsOpen] = useState(false)
   const [error, setError] = useState('')
@@ -283,9 +288,11 @@ function ObservationEditor({ row, recentPlaces, onClose, onChanged, onConflict }
           </ul>
         </div>
         <div className="field-grid">
-          <label>Date and time <span aria-hidden>*</span><input name="date" type="datetime-local" required defaultValue={initialDate} aria-describedby="editor-date-zone" /></label>
+          <label>Date and time {!retainOriginalDate && <span aria-hidden>*</span>}<input name="date" type="datetime-local" required={!retainOriginalDate} defaultValue={initialDate}
+            aria-describedby={retainOriginalDate ? 'editor-date-original editor-date-zone' : 'editor-date-zone'} /></label>
           <label>Count <span aria-hidden>*</span><input name="count" type="number" min={1} max={999999} step={1} required defaultValue={row?.count ?? 1} /></label>
         </div>
+        {retainOriginalDate && <small id="editor-date-original" style={{ color: 'var(--muted)' }}>Original date and time (UTC): <strong>{row.observedAt}</strong>. Leave the date and time blank to keep this exact timestamp, or enter a replacement in years 1–9999.</small>}
         <small id="editor-date-zone" style={{ color: 'var(--muted)' }}>Times use this device’s time zone. If a new time occurs twice when clocks turn back, TrailNote uses the earlier occurrence.</small>
         <div className="field-place">
           <label>Place<input name="place" maxLength={180} placeholder="Park, trail, or your own place name" value={place} onChange={event => setPlace(event.target.value)} /></label>

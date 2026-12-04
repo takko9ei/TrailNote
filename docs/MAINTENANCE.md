@@ -102,3 +102,11 @@ JSON preflight, JSON download and CSV download now agree when a journal is over 
 The 10,001-row unit regression failed on the previous copy and passed with the fix. In production Chromium at 390 px, all three Data controls showed a consistent refusal; zero downloads were created and all 10,001 synthetic observations survived reload. Lint, 55 unit tests, Chromium smoke/offline and the 125.87 MiB real backup boundary suite passed. Lossless full export beyond the current row cap remains an open design question.
 
 **Next round:** finish a remaining consequence of the Round 1 year-boundary case. In a Chromium UTC profile, restoring an accepted lower-bound record produced an empty required date input, which blocked even a notes-only edit. The accepted upper-bound record also appeared after a modern date in newest-first order. Preserve both accepted instants, keep normal new-date validation, and verify sort order without reopening the backup format.
+
+### Round 12: edit and sort accepted year-boundary records (Dec 4, 10:00 JST)
+
+An imported timestamp that is outside the normal local editor range now shows its exact UTC value and allows a blank date to retain it. Notes and other fields can be saved without modifying that instant. Entering a replacement still uses normal calendar/timezone validation. New observations and ordinary edits still require a date. Journal, Map lists and recent places now compare actual chronology for expanded years while keeping a fast path for ordinary canonical timestamps. No database or backup format changes.
+
+The UTC production scenario failed against the old build. It now passes all three-record sort checks, notes-only edits retaining both canonical timestamps down to milliseconds, and explicit valid replacement. New York DST and Tokyo local-year regressions still pass, as do lint, 56 unit tests, field capture, Chromium smoke and offline checks.
+
+**Next round:** repair a common field-entry dead end reproduced on current production Chromium at 390 px: enter latitude 91 and a valid longitude, collapse Coordinates, then save. The app saves nothing but offers no usable error because the first invalid native input is hidden. Reveal the section before native validation focuses the invalid field; keep the draft and all existing validation and no-network behavior.

@@ -12,6 +12,15 @@ const archive = {
   observations: [['fold', 'Common Kingfisher', laterFold], ['boundary', 'Grey Heron', tokyoBoundary]]
     .map(([id, species, date]) => ({ id, species, observedAt: date, updatedAt: date, place: '', notes: '', count: 1, photos: [] })),
 }
+const boundaryArchive = {
+  ...archive,
+  observations: [
+    ['low', 'Lower boundary specimen', '0001-01-01T00:15:12.345+01:00'],
+    ['high', 'Upper boundary specimen', '9999-12-31T23:45:06.789-01:00'],
+    ['modern', 'Modern specimen', '2026-01-01T00:00:00Z'],
+  ].map(([id, species, observedAt], i) => ({ id, species, observedAt, updatedAt: archive.exportedAt,
+    place: id + ' fixture', notes: '', count: 1, photos: [], coordinates: { lat: i, lng: i } })),
+}
 const button = (scope, name) => scope.getByRole('button', { name, exact: true })
 const nav = (page, name) => page.getByRole('navigation', { name: 'Workspace' }).getByRole('link', { name, exact: true }).click()
 const dialog = (page, name = 'Edit observation') => page.getByRole('dialog', { name, exact: true })
@@ -19,14 +28,14 @@ const time = scope => scope.getByLabel('Date and time')
 const notes = scope => scope.getByLabel('Field notes')
 const save = scope => button(scope, 'Save observation')
 
-async function restore(page) {
+async function restore(page, fixture = archive) {
   await page.goto(origin + '/#data')
   await page.getByLabel('Open backup').setInputFiles({
-    name: 'timezone-synthetic.json', mimeType: 'application/json', buffer: Buffer.from(JSON.stringify(archive)),
+    name: 'timezone-synthetic.json', mimeType: 'application/json', buffer: Buffer.from(JSON.stringify(fixture)),
   })
   await page.getByRole('checkbox', { name: /I understand that restore replaces/ }).check()
   await button(page, 'Replace with this backup').click()
-  await page.getByText('Restored 2 observations and 0 checklists.', { exact: true }).waitFor()
+  await page.getByText(`Restored ${fixture.observations.length} observations and 0 checklists.`, { exact: true }).waitFor()
   await nav(page, 'Journal')
 }
 async function getExport(page) {
@@ -58,7 +67,7 @@ async function run() {
   })
   const outside = [], errors = []
   try {
-    for (const timezoneId of ['America/New_York', 'Asia/Tokyo']) {
+    for (const timezoneId of ['America/New_York', 'Asia/Tokyo', 'UTC']) {
       const context = await browser.newContext({ timezoneId, locale: 'en-US', viewport: { width: 390, height: 844 },
         acceptDownloads: true, serviceWorkers: 'block' })
       try {
@@ -72,7 +81,7 @@ async function run() {
         const page = await context.newPage()
         page.setDefaultTimeout(12_000)
         page.on('pageerror', error => errors.push(error.message))
-        await restore(page)
+        await restore(page, timezoneId === 'UTC' ? boundaryArchive : archive)
         assert.equal(await page.evaluate(() => Intl.DateTimeFormat().resolvedOptions().timeZone), timezoneId)
         if (timezoneId === 'America/New_York') {
           let editor = await edit(page, 'Common Kingfisher', '2026-11-01T01:30')
@@ -118,7 +127,7 @@ async function run() {
           assert.equal(retained.count, 4)
           assert.equal(rows.find(row => row.species === 'Japanese Tit').observedAt, '2026-03-08T07:30:00.000Z')
           assert.equal(rows.find(row => row.species === 'Barn Swallow').observedAt, '2026-11-01T05:30:00.000Z')
-        } else {
+        } else if (timezoneId === 'Asia/Tokyo') {
           const editor = await edit(page, 'Grey Heron', '2026-01-01T01:15')
           await editor.getByLabel('Count').fill('3')
           await save(editor).click()
@@ -133,13 +142,45 @@ async function run() {
           assert.equal(rows.find(row => row.id === 'boundary').observedAt, tokyoBoundary)
           assert.equal(rows.find(row => row.id === 'boundary').count, 3)
           assert.equal(rows.find(row => row.id === 'fold').observedAt, laterFold)
+        } else {
+          const names = ['Lower boundary specimen', 'Modern specimen', 'Upper boundary specimen']
+          await button(page, names[0]).waitFor()
+          const order = () => page.locator('article.observation-card h3').allTextContents()
+          assert.deepEqual(await order(), [...names].reverse(), 'newest-first must include extended UTC years')
+          await page.getByLabel('Sort observations').selectOption('oldest')
+          assert.deepEqual(await order(), names)
+          await nav(page, 'Map')
+          const pinned = page.getByRole('list', { name: 'Pinned sightings', exact: true })
+          await pinned.waitFor()
+          assert.deepEqual(await pinned.locator('strong').allTextContents(), [...names].reverse())
+          await nav(page, 'Journal')
+
+          for (const name of [names[0], names[2]]) {
+            const editor = await edit(page, name, '')
+            assert.equal(await time(editor).evaluate(field => field.required), false)
+            await notes(editor).fill('Changed only the boundary note')
+            await save(editor).click()
+            await editor.waitFor({ state: 'hidden' })
+          }
+          const firstExport = await getExport(page)
+          assert.equal(firstExport.find(row => row.id === 'low').observedAt, '0000-12-31T23:15:12.345Z')
+          assert.equal(firstExport.find(row => row.id === 'high').observedAt, '+010000-01-01T00:45:06.789Z')
+          assert.equal(firstExport.find(row => row.id === 'low').notes, 'Changed only the boundary note')
+          await nav(page, 'Journal')
+          const editor = await edit(page, names[0], '')
+          await time(editor).fill('2027-04-20T11:34')
+          await save(editor).click()
+          await editor.waitFor({ state: 'hidden' })
+          const rows = await getExport(page)
+          assert.equal(rows.find(row => row.id === 'low').observedAt, '2027-04-20T11:34:00.000Z')
+          assert.equal(rows.find(row => row.id === 'high').observedAt, '+010000-01-01T00:45:06.789Z')
         }
         assert.equal(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth), true)
       } finally { await context.close() }
     }
     assert.deepEqual(outside, [])
     assert.deepEqual(errors, [])
-    console.log('Time browser (Chromium): exact restored instants retained across New York DST and Tokyo year boundary; spring gap rejected with draft intact, ambiguous new time uses earlier offset, Stats use local year.')
+    console.log('Time browser (Chromium): DST gaps and repeats, Tokyo reporting years, and UTC extended-year sorting, note editing and explicit replacement all passed.')
   } finally { await browser.close() }
 }
 run().catch(error => { console.error(error); process.exitCode = 1 })

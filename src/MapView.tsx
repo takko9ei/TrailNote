@@ -2,7 +2,7 @@
 import { useEffect, useMemo, useRef, useState, type KeyboardEvent, type PointerEvent } from 'react'
 import { ArrowUpRight, Compass, Crosshair, Globe2, LocateFixed, MapPin, Minus, Plus, X } from 'lucide-react'
 import { fitPoints, groupMapPins, locateRows, mapCoordinateLabel, MAX_MAP_ZOOM, panCamera, pixelsPerDegree, WORLD_CAMERA, zoomCamera, type MapCamera, type MapCluster, type MapPin as LocatedPin, type MapViewport } from './mapGeo'
-import type { Observation } from './model'
+import { compareObservationTimes, type Observation } from './model'
 import './map.css'
 
 type Props = { rows: readonly Observation[]; onObservation: (row: Observation) => void }
@@ -77,9 +77,9 @@ export default function MapView({ rows, onObservation }: Props) {
   const [pinnedPage, setPinnedPage] = useState(0)
   const [unplacedPage, setUnplacedPage] = useState(0)
   const [dragging, setDragging] = useState(false)
-  const pins = useMemo(() => locateRows(rows).sort((a, b) => b.row.observedAt.localeCompare(a.row.observedAt)), [rows])
+  const pins = useMemo(() => locateRows(rows).sort((a, b) => compareObservationTimes(b.row.observedAt, a.row.observedAt)), [rows])
   const pinIds = useMemo(() => new Set(pins.map(pin => pin.row.id)), [pins])
-  const absent = useMemo(() => rows.filter(row => !pinIds.has(row.id)), [rows, pinIds])
+  const absent = useMemo(() => rows.filter(row => !pinIds.has(row.id)).sort((a, b) => compareObservationTimes(b.observedAt, a.observedAt)), [rows, pinIds])
   const selectedIdSet = useMemo(() => new Set(selectedIds), [selectedIds])
   const selectedPins = useMemo(() => pins.filter(pin => selectedIdSet.has(pin.row.id)), [pins, selectedIdSet])
   const visiblePins = selectedPins.length ? selectedPins : pins
