@@ -32,3 +32,5 @@ jobs:
         run: node tests/map-browser.cjs
       - name: Test mobile field entry and location permission
         run: node tests/field-browser.cjs
+      - name: Test atomic backup restore rollback
+        run: node tests/restore-rollback-browser.cjs

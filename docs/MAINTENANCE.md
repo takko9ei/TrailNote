@@ -142,3 +142,11 @@ On pushes and pull requests, hosted CI now runs the map touch and field-entry su
 An isolated checkout on Node 22.12.0 installed cleanly and passed lint, all 56 unit tests and the full browser command sequence. The two added suites took 4.2 s and 3.3 s on the local cached shell (151). The cloud machine's Playwright CDN download for the lockfile's shell (159) got HTTP 403; the exact hosted run is the acceptance gate for the pinned browser. This remains test-environment coverage, not physical Safari or GPS validation.
 
 **Next round:** verify that a full backup's destructive replacement rolls back in a production browser when a genuine IndexedDB transaction aborts after clearing old data and before inserting all restored rows. Compare the next backup to the original, including attached bytes and checklists, then lift the fault and verify one explicit retry replaces the data. Use only isolated synthetic journals.
+
+### Round 17: prove failed restores roll back both stores (Dec 4, 15:00 JST)
+
+The [Round 16 hosted run](https://github.com/takko9ei/TrailNote/actions/runs/47271371404) passed both new mobile suites. This round adds a production Chromium regression: it stages a synthetic backup in the ordinary Data UI at 390 px and aborts a genuine IndexedDB transaction after successful requests show both new observations and the new checklist are present in the pending transaction and both original IDs are absent there.
+
+The page showed `Transaction aborted`, not a success notice. The next download and the download after reload both matched the original journal, including the observation's exact data, PNG bytes and archived checklist. A single explicitly confirmed retry without the fault replaced both stores and survived reload. The regression (`npm run build && node tests/restore-rollback-browser.cjs`) now runs in hosted CI using its existing build. No application or storage code changed and no real data was used.
+
+**Next round:** make the verified rollback actionable in the Data view. An actual interrupted restore displayed only “Transaction aborted”; verify whether the preview can be retried in place and make the message explain what happened and how to recover, without mislabeling a stale preview, changing transaction behavior or weakening confirmation.
