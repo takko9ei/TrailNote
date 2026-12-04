@@ -36,3 +36,5 @@ jobs:
         run: node tests/restore-rollback-browser.cjs
       - name: Test observation save under storage pressure
         run: node tests/quota-browser.cjs
+      - name: Test journal keyboard accessibility
+        run: node scripts/qa-accessibility-journal.mjs

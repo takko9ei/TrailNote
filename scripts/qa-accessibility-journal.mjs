@@ -1,4 +1,4 @@
-// Against a running built app, e.g. npm run build; npm run preview
+// Run after npm run build. Without TRAILNOTE_URL, serves the build locally.
 // Requires Playwright/Chromium. Accepts PLAYWRIGHT_MODULE, CHROME_PATH,
 // and TRAILNOTE_URL; opens isolated profiles with synthetic data only.
 import assert from 'node:assert/strict'
@@ -7,8 +7,11 @@ import { pathToFileURL } from 'node:url'
 
 const { chromium } = await import(process.env.PLAYWRIGHT_MODULE
   ? pathToFileURL(resolve(process.env.PLAYWRIGHT_MODULE)).href : 'playwright')
-const app = new URL(process.env.TRAILNOTE_URL || 'http://127.0.0.1:4173/')
-const browser = await chromium.launch({ executablePath: process.env.CHROME_PATH })
+const local = process.env.TRAILNOTE_URL ? undefined : await (await import('vite')).preview({
+  preview: { host: '127.0.0.1', port: 0, strictPort: true },
+})
+const app = new URL(process.env.TRAILNOTE_URL || local.resolvedUrls.local[0])
+let browser
 
 function observe(page) {
   const problems = [], outside = []
@@ -23,9 +26,9 @@ const button = (page, name) => page.getByRole('button', {name, exact: true})
 const heading = (page, name) => page.getByRole('heading', {name, exact: true})
 
 async function tabTo(page, locator, label, max = 35) {
-  for (let i = 0; i < max; i++) {
+  for (let i = 0; i <= max; i++) {
     if (await locator.count() === 1 && await locator.evaluate(el => el === document.activeElement)) return
-    await page.keyboard.press('Tab')
+    if (i < max) await page.keyboard.press('Tab')
   }
   throw new Error(`Could not reach ${label} with Tab.`)
 }
@@ -89,7 +92,26 @@ async function keyboardProfile(width) {
     await discard.waitFor()
     await enter(page, button(discard,'Discard'), 'discard changed draft')
     await editor.waitFor({state:'hidden'})
-    await tabTo(page, add, 'return to add after discard', 1)
+    // Wait for the explicit return after unmount; a Tab here changes focus.
+    await page.waitForFunction(() => document.activeElement === document.querySelector('button.top-add'))
+    await exactlyFocused(add)
+
+    const emptyAdd = button(page, 'Add a sighting')
+    await enter(page, emptyAdd, 'empty journal add')
+    await editor.waitFor()
+    await exactlyFocused(species)
+    await page.keyboard.type('A discarded note')
+    await page.keyboard.press('Escape')
+    await discard.waitFor()
+    await enter(page, button(discard,'Discard'), 'discard from the alternate add button')
+    await editor.waitFor({state:'hidden'})
+    const alternateTrigger = await emptyAdd.elementHandle()
+    await page.waitForFunction(target => document.activeElement === target, alternateTrigger)
+    await exactlyFocused(emptyAdd)
+
+    // Reverse tab navigation after focus return still reaches the Add control.
+    for (let i = 0; i < 15 && !await add.evaluate(el => document.activeElement === el); i++) await page.keyboard.press('Shift+Tab')
+    await exactlyFocused(add)
     await page.keyboard.press('Enter')
     await editor.waitFor()
     await exactlyFocused(species)
@@ -239,7 +261,11 @@ async function failingWrites() {
   } finally { await page.close() }
 }
 try {
+  browser = await chromium.launch({ executablePath: process.env.CHROME_PATH })
   for (const width of [320,390,1440]) await keyboardProfile(width)
   await deniedStorage()
   await failingWrites()
-} finally { await browser.close() }
+} finally {
+  try { await browser?.close() }
+  finally { await local?.close() }
+}

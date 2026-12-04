@@ -182,3 +182,11 @@ The limit must be in effect before the database opens in the new browser session
 The stronger production regression failed against the old message and passed with the change on Node 22.12.0. It checks that the focused alert names storage pressure, the exact original journal is unchanged, and the retry only saves once. Lint, all 56 unit tests, build and the independent denied-storage and generic-abort browser checks passed.
 
 **Next round:** a separate keyboard script could not confirm focus after discarding a draft at 320 px. Compare direct focus and actual tab order at 320, 390 and 1440 px before deciding whether the application or the script is wrong. Preserve correct focus after closing the form, and retest keyboard validation using real input actions.
+
+### Round 22: independently verify keyboard focus after closing a draft (Dec 4, 20:00 JST)
+
+[Round 21 hosted CI](https://github.com/takko9ei/TrailNote/actions/runs/47311347451) passed. The earlier keyboard failure was in the test: it pressed Tab while the return focus was still pending on the next animation frame, then stopped before checking the result. The updated test waits for the exact focus target without moving focus. It independently opens the editor from both New observation and the empty-state Add a sighting, discards a dirty draft by keyboard, and checks that focus returns to the corresponding trigger before navigating with Shift+Tab.
+
+The full keyboard script passed in production Chromium at 320, 390 and 1440 px, including nested modal Escape, delete confirmation, search and workspace navigation. Denied storage and failed-write cases also passed. No application code changed. The browser script now serves the already-built app on an isolated local port when run without a URL and runs in hosted CI. It does not substitute for physical-device or screen-reader checks.
+
+**Next round:** rehearse final handoff from a fresh archive of the published tree on the documented minimum Node version. Build from the lockfile, verify the GitHub run, and repeat photo backup transfer and cross-tab protections. Record measured limitations rather than opening a feature project near the end of this maintenance window.
