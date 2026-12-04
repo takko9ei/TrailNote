@@ -86,7 +86,14 @@ export function DataView() {
       try {
         let message = ''
         if (selected.format === 'backup') {
-          await restoreBackup(selected.preview, undefined, current)
+          try {
+            await restoreBackup(selected.preview, undefined, current)
+          } catch (cause) {
+            if (cause instanceof Error && cause.name === 'AbortError') {
+              throw new Error('Restore was interrupted. Your existing observations, photos, and checklists were not changed. To try again, select “Replace with this backup” below.')
+            }
+            throw cause
+          }
           const { observations, checklists } = selected.preview
           message = `Restored ${observations.length} ${countLabel(observations.length, 'observation')} and ${checklists.length} ${countLabel(checklists.length, 'checklist')}.`
         } else {

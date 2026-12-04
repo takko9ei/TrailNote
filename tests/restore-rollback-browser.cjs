@@ -76,7 +76,7 @@ async function run() {
     const page = await context.newPage()
     page.setDefaultTimeout(12_000)
     page.on('pageerror', error => errors.push(error.message))
-    const button = name => page.getByRole('button', { name, exact: true })
+    const button = (name, tab = page) => tab.getByRole('button', { name, exact: true })
     const open = async archive => {
       await page.getByLabel('Open backup').setInputFiles({
         name: 'restore-rollback.json', mimeType: 'application/json', buffer: Buffer.from(JSON.stringify(archive)),
@@ -84,8 +84,8 @@ async function run() {
       await page.getByRole('heading', { name: 'Review backup restore' }).waitFor()
       await page.getByRole('checkbox', { name: /I understand that restore replaces/ }).check()
     }
-    const download = async () => {
-      const [file] = await Promise.all([page.waitForEvent('download'), button('Download backup').click()])
+    const download = async (tab = page) => {
+      const [file] = await Promise.all([tab.waitForEvent('download'), button('Download backup', tab).click()])
       return payload(JSON.parse(fs.readFileSync(await file.path(), 'utf8')))
     }
     const old = backup('old', 1), next = backup('new', 2)
@@ -103,17 +103,24 @@ async function run() {
     const error = page.getByRole('alert')
     await error.waitFor()
     const alertText = await error.innerText()
-    assert.ok(alertText.trim(), 'restore refusal must be visible')
+    assert.equal(alertText, 'Restore was interrupted. Your existing observations, photos, and checklists were not changed. To try again, select “Replace with this backup” below.')
     assert.equal(await page.getByText(done, { exact: true }).count(), 0)
     await page.waitForFunction(() => window.trailNoteAbortCount === 1)
     assert.deepEqual(await page.evaluate(() => window.trailNotePendingKeys), [
       null, 'new-bird-0', 'new-bird-1', null, 'new-list',
     ])
     assert.deepEqual(await download(), before)
-    await page.reload()
-    assert.deepEqual(await download(), before)
+    const readback = await context.newPage()
+    readback.setDefaultTimeout(12_000)
+    readback.on('pageerror', error => errors.push(error.message))
+    await readback.goto(origin + '/#data')
+    await readback.reload()
+    assert.deepEqual(await download(readback), before)
+    await readback.close()
 
-    await open(next)
+    // Retry explicitly in the unchanged preview; never reopen or retry it automatically.
+    assert.equal(await page.getByRole('heading', { name: 'Review backup restore' }).isVisible(), true)
+    assert.equal(await page.getByRole('checkbox', { name: /I understand that restore replaces/ }).isChecked(), true)
     await button('Replace with this backup').click()
     await page.getByText(done, { exact: true }).waitFor()
     assert.deepEqual(await download(), payload(next))
@@ -121,7 +128,7 @@ async function run() {
     assert.deepEqual(await download(), payload(next))
     assert.deepEqual(outside, [])
     assert.deepEqual(errors, [])
-    console.log('PASS: after native transaction abort, the original rows, PNG bytes and archived checklist survived; one explicitly confirmed retry replaced both stores.')
+    console.log('PASS: after native transaction abort, the original rows, PNG bytes and archived checklist survived; an explicit retry in the same preview replaced both stores.')
     console.log('Visible abort message: ' + alertText)
   } finally { await browser.close() }
 }

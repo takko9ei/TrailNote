@@ -150,3 +150,11 @@ The [Round 16 hosted run](https://github.com/takko9ei/TrailNote/actions/runs/472
 The page showed `Transaction aborted`, not a success notice. The next download and the download after reload both matched the original journal, including the observation's exact data, PNG bytes and archived checklist. A single explicitly confirmed retry without the fault replaced both stores and survived reload. The regression (`npm run build && node tests/restore-rollback-browser.cjs`) now runs in hosted CI using its existing build. No application or storage code changed and no real data was used.
 
 **Next round:** make the verified rollback actionable in the Data view. An actual interrupted restore displayed only “Transaction aborted”; verify whether the preview can be retried in place and make the message explain what happened and how to recover, without mislabeling a stale preview, changing transaction behavior or weakening confirmation.
+
+### Round 18: distinguish interrupted restore from a stale preview (Dec 4, 16:00 JST)
+
+The rollback gate passed in [hosted CI](https://github.com/takko9ei/TrailNote/actions/runs/47278718598). If storage aborts the restore transaction, Data now says that the existing observations, photos and checklists were not changed and points to the existing Replace button. The original preview and its explicit confirmation remain available; nothing retries automatically. Other errors, including the stale-preview refusal after another tab changes the journal, retain their original instructions. There is no change to the database or transaction.
+
+The focused production regression failed on the previous generic “Transaction aborted” text. It now checks the new notice, independently reloads a second view of the unchanged journal to compare its backup, and explicitly retries from the same preview. Two-tab concurrency regressions separately verify that an old preview still cannot overwrite newer data.
+
+**Next round:** simulate a partial static release under the existing repository-subpath browser fixture. A missing or invalid new asset must not replace a working offline build or its local journal. Verify that correcting the asset permits the next update and preserves the journal. Use isolated synthetic data; do not deploy.
