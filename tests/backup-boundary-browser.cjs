@@ -1,4 +1,4 @@
-// Opt-in: one real ~126 MiB portable-archive roundtrip, and one physical over-limit file.
+// One real ~126 MiB portable-archive roundtrip, and one physical over-limit file.
 const assert = require('node:assert/strict')
 const { createHash } = require('node:crypto')
 const fs = require('node:fs')

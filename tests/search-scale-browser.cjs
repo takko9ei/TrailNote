@@ -1,4 +1,4 @@
-// Opt-in: npm run build && node tests/search-scale-browser.cjs.
+// Run against the production build: npm run build && node tests/search-scale-browser.cjs.
 // Timings are informational; assertions check result correctness, not host speed.
 const assert = require('node:assert/strict')
 const fs = require('node:fs')
@@ -36,7 +36,8 @@ async function run() {
         tx.oncomplete = () => { db.close(); resolve() }
         tx.onerror = () => { db.close(); reject(tx.error) }
         for (let i = 0; i < total; i++) {
-          store.add({ id: 'perf-fixture-' + i, species: i % 2 ? 'Grey Heron' : 'Common Kingfisher',
+          const species = i === 42 ? 'カワセミ' : i % 2 ? 'Grey Heron' : 'Common Kingfisher'
+          store.add({ id: 'perf-fixture-' + i, species,
             place: 'Synthetic Marsh ' + (i % 30), observedAt: timestamp, updatedAt: timestamp, count: 1,
             notes: note + (i === 42 ? ' Unique anchor ' : ''), photos: [] })
         }
@@ -61,9 +62,9 @@ async function run() {
       if (!text) await count(total)
     }
     const longTasks = await page.evaluate(() => window.searchTasks)
-    await search.fill('camera déjà 青蘆湿原 unique anchor')
+    await search.fill('kingfisher 普通翠鸟 camera déjà 青蘆湿原 unique anchor')
     await count(1)
-    await page.getByRole('button', { name: 'Common Kingfisher', exact: true }).click()
+    await page.getByRole('button', { name: 'カワセミ', exact: true }).click()
     await page.getByLabel('Field notes').fill('Revised field marker; façade; チョウゲンボウ')
     await page.getByRole('button', { name: 'Save observation' }).click()
     await count(0)

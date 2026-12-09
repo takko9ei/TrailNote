@@ -38,3 +38,20 @@ jobs:
         run: node tests/quota-browser.cjs
       - name: Test journal keyboard accessibility
         run: node scripts/qa-accessibility-journal.mjs
+      - name: Test observation times and reporting periods
+        run: node tests/time-browser.cjs
+      - name: Test large archive restore and export
+        run: node tests/archive-scale-browser.cjs
+      - name: Test backup size boundaries
+        run: node tests/backup-boundary-browser.cjs
+      - name: Test photo preview and original downloads
+        run: node tests/photo-browser.cjs
+      - name: Test storage persistence and durability
+        run: node tests/durability-browser.cjs
+      - name: Test observation and checklist concurrency across tabs
+        run: |
+          node tests/concurrency-browser.cjs
+          node tests/live-tabs-browser.cjs
+          node tests/checklist-conflict-browser.cjs
+      - name: Test journal search with 10,000 observations
+        run: node tests/search-scale-browser.cjs
