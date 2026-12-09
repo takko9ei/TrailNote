@@ -7,7 +7,7 @@ export interface Taxon {
   japanese: string
   chinese: string
   group: 'Bird' | 'Mammal' | 'Insect' | 'Plant' | 'Reptile'
-  /** Suggestions only; exact reporting identities still use the four primary names. */
+  /** For suggestions and journal search. Exact reporting identities use the four primary names. */
   searchAliases?: readonly string[]
 }
 
@@ -74,9 +74,23 @@ function searchFold(value: string): string {
 
 const searchIndex = taxa.map(item => {
   const primary = [item.common, item.scientific, item.japanese, item.chinese]
-  return { item, raw: primary.map(normalizeSearch), primary: primary.map(searchFold), aliases: (item.searchAliases ?? []).map(searchFold) }
+  const aliases = item.searchAliases ?? []
+  return {
+    item, raw: primary.map(normalizeSearch), primary: primary.map(searchFold), aliases: aliases.map(searchFold),
+    journalText: [...primary, ...aliases].join(' '),
+  }
 })
+const journalSearchByName = new Map<string, string>()
+for (const { primary, aliases, journalText } of searchIndex) {
+  for (const name of [...primary, ...aliases]) journalSearchByName.set(name, journalText)
+}
 const alphabet = new Intl.Collator('en')
+
+export function journalSpeciesSearchText(species: string): string {
+  const text = journalSearchByName.get(searchFold(species))
+  // Keep the recorded spelling searchable too, including kana or punctuation variants.
+  return text === undefined ? species : `${species} ${text}`
+}
 
 export function findTaxa(query: string, limit = 6): Taxon[] {
   const exact = normalizeSearch(query)

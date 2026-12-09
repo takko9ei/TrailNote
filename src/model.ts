@@ -100,7 +100,7 @@ export function compareObservationTimes(a: string, b: string): number {
 const journalSearchBudget = 12 * 1024 * 1024 // UTF-16 code units, per immutable journal snapshot.
 const journalSearchMaxEntries = 12_000
 
-export function createObservationSelector(rows: readonly Observation[]) {
+export function createObservationSelector(rows: readonly Observation[], expandSpecies: (species: string) => string = species => species) {
   const textByRow = new Map<Observation, string>()
   let remaining = journalSearchBudget
   let sorted: Observation[] | undefined
@@ -109,7 +109,7 @@ export function createObservationSelector(rows: readonly Observation[]) {
   function searchText(row: Observation) {
     const cached = textByRow.get(row)
     if (cached !== undefined) return cached
-    const text = normalizeSearch([row.species, row.place, row.notes].join(' '))
+    const text = normalizeSearch([expandSpecies(row.species), row.place, row.notes].join(' '))
     if (textByRow.size < journalSearchMaxEntries && text.length <= remaining) {
       textByRow.set(row, text)
       remaining -= text.length

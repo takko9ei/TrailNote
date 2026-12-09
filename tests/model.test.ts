@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest'
 import { buildObservation, createObservationSelector, localDateTimeValue, normalizeSearch, preparePhotos, selectObservations, totals } from '../src/model'
-import { findTaxa } from '../src/species'
+import { findTaxa, journalSpeciesSearchText } from '../src/species'
 
 const draft = { species: '  Élan ', observedAt: '2026-12-03T10:15', place: ' Oak Grove ', count: 2, notes: ' Quiet ', photos: [] }
 
@@ -54,14 +54,44 @@ describe('observations', () => {
     expect(next('facade')).toEqual([edited])
   })
 
-  it('still matches observations beyond the in-memory text budget', () => {
+  it('matches Japanese records by English, Chinese and scientific names or catalog aliases', () => {
+    const kingfisher = buildObservation({ ...draft, species: 'カワセミ' })
+    const merganser = buildObservation({ ...draft, species: 'カワアイサ' })
+    const select = createObservationSelector([kingfisher, merganser], journalSpeciesSearchText)
+    for (const query of ['kingfisher', '普通翠鸟', 'alcedo atthis']) {
+      expect(select(query)).toEqual([kingfisher])
+    }
+    expect(select('goosander')).toEqual([merganser])
+    expect(select('goosander oak quiet')).toEqual([merganser])
+    expect(select('goosander oak noisy')).toEqual([])
+  })
+
+  it('resolves recorded aliases and folded primary names while keeping their original spellings', () => {
+    const alias = buildObservation({ ...draft, species: 'Ｇｏｏｓａｎｄｅｒ' })
+    const hiragana = buildObservation({ ...draft, species: 'かわあいさ' })
+    const select = createObservationSelector([alias, hiragana], journalSpeciesSearchText)
+    expect(select('common merganser')).toEqual([alias, hiragana])
+    expect(select('かわあいさ')).toEqual([hiragana])
+    expect(alias.species).toBe('Ｇｏｏｓａｎｄｅｒ')
+    expect(hiragana.species).toBe('かわあいさ')
+  })
+
+  it('keeps free-text search for unlisted names, including partial catalog matches', () => {
+    const custom = buildObservation({ ...draft, species: 'Élan Goosander' })
+    const select = createObservationSelector([custom], journalSpeciesSearchText)
+    expect(select('elan goosander grove')).toEqual([custom])
+    expect(select('common merganser')).toEqual([])
+  })
+
+  it('still matches notes and aliases beyond the in-memory text budget', () => {
     const original = buildObservation(draft)
     const long = '観察'.repeat(3490)
     const rows = Array.from({ length: 2000 }, (_, i) => ({ ...original, id: `row-${i}`, notes: long }))
-    const last = { ...original, id: 'last', notes: long + ' 最後 façade' }
-    const select = createObservationSelector([...rows, last])
+    const last = { ...original, id: 'last', species: 'カワアイサ', notes: long + ' 最後 façade' }
+    const select = createObservationSelector([...rows, last], journalSpeciesSearchText)
     expect(select('facade').map(row => row.id)).toEqual(['last'])
     expect(select('最後').map(row => row.id)).toEqual(['last'])
+    expect(select('goosander').map(row => row.id)).toEqual(['last'])
   })
 
   it('orders expanded UTC years correctly for dates and species ties', () => {

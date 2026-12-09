@@ -3,7 +3,7 @@ import { liveQuery } from 'dexie'
 import { Archive, ArrowDownWideNarrow, Binoculars, Bird, BookOpen, Camera, ChartNoAxesColumnIncreasing, ChevronDown, ChevronLeft, ChevronRight, Compass, Crosshair, Feather, Footprints, Leaf, ListChecks, Map as MapIcon, MapPin, Plus, Search, ShieldCheck, Sprout, X } from 'lucide-react'
 import { db, deleteObservation, loadJournal, ObservationConflict, removeExamples, saveObservation, seedExamples } from './db'
 import { buildObservation, createObservationSelector, localDateTimeValue, MAX_PHOTOS, preparePhotos, totals, type Observation, type Photo, type SortOrder } from './model'
-import { findTaxa } from './species'
+import { findTaxa, journalSpeciesSearchText } from './species'
 import { canonicalStatsSpecies } from './stats'
 import { captureDevicePosition, recentPlaceNames } from './fieldCapture'
 import PhotoPreview from './PhotoPreview'
@@ -445,7 +445,7 @@ export default function App() {
   const recentPlaces = useMemo(() => recentPlaceNames(rows), [rows])
   const metrics = useMemo(() => totals(personal, value => canonicalStatsSpecies(value).key), [personal])
   const hasExamples = rows.some(row => row.demo)
-  const selectVisible = useMemo(() => createObservationSelector(showSamples ? rows : personal), [showSamples, rows, personal])
+  const selectVisible = useMemo(() => createObservationSelector(showSamples ? rows : personal, journalSpeciesSearchText), [showSamples, rows, personal])
   const visible = useMemo(() => selectVisible(search, sort), [selectVisible, search, sort])
   const lastPage = Math.max(0, Math.ceil(visible.length / JOURNAL_PAGE_SIZE) - 1)
   // Clamp after deletion or restore; adding a record must not resurrect an old page.
