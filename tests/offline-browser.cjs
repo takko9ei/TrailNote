@@ -20,6 +20,21 @@ const workerContext = { self: {} }
 vm.runInNewContext(fs.readFileSync(path.join(dist, 'offline-assets.js'), 'utf8'), workerContext)
 const production = workerContext.self.TRAILNOTE_OFFLINE
 const index = fs.readFileSync(path.join(dist, 'index.html'))
+const cspMeta = 'meta[http-equiv="Content-Security-Policy" i]'
+const expectedCsp = [
+  "default-src 'self'",
+  "script-src 'self'",
+  "style-src 'self'",
+  "style-src-attr 'unsafe-inline'",
+  "img-src 'self' blob:",
+  "font-src 'self'",
+  "connect-src 'self'",
+  "worker-src 'self'",
+  "manifest-src 'self'",
+  "object-src 'none'",
+  "base-uri 'self'",
+  "form-action 'self'",
+]
 const nextIndex = Buffer.from(index.toString().replace('</head>', '<meta name="trailnote-test-build" content="next"></head>'))
 const next = { version: production.version + '-next', assets: production.assets.map(([name, digest]) => [name, name === 'index.html' ? hash(nextIndex) : digest]) }
 let serveNextBuild = false
@@ -85,6 +100,13 @@ async function run() {
       })
       context = await browser.newContext({ serviceWorkers: 'allow' })
     }
+    const cspViolations = []
+    await context.exposeFunction('recordCspViolation', violation => { cspViolations.push(violation) })
+    await context.addInitScript(() => {
+      document.addEventListener('securitypolicyviolation', event => {
+        window.recordCspViolation(event.effectiveDirective + ' blocked ' + event.blockedURI)
+      })
+    })
     const standby = await context.newPage()
     await standby.goto(origin + '/other.html')
     await standby.evaluate(async names => { for (const name of names) await caches.open(name) }, protectedCaches)
@@ -93,6 +115,11 @@ async function run() {
     const pageErrors = []
     page.on('pageerror', error => pageErrors.push(error.message))
     await page.goto(origin + scope + '#journal')
+    assert.equal(await page.locator(cspMeta).count(), 1, 'Production HTML must include one CSP meta tag')
+    const firstHeadResource = page.locator(`head > :is(${cspMeta}, script, link, style)`).first()
+    assert.equal(await firstHeadResource.getAttribute('http-equiv'), 'Content-Security-Policy', 'CSP must precede resource tags')
+    const csp = await firstHeadResource.getAttribute('content')
+    assert.deepEqual(csp?.split(';').map(directive => directive.trim()), expectedCsp)
     await ready(page)
     assert.equal(await page.locator('link[rel=manifest]').getAttribute('href'), './trailnote.webmanifest')
     const cachedNames = await page.evaluate(async key => (await (await caches.open(key)).keys()).map(request => new URL(request.url).pathname), previous)
@@ -231,6 +258,7 @@ async function run() {
     ])
     const updated = JSON.parse(fs.readFileSync(await afterUpdate.path(), 'utf8'))
     assert.deepEqual({ ...updated, exportedAt: portable.exportedAt }, portable, 'the repaired update did not alter the journal or original photo')
+    assert.deepEqual(cspViolations, [], 'Production workflows must not violate CSP')
     assert.deepEqual(pageErrors, [])
     console.log(`Offline browser passed (${engine}): real network offline reload, journal/photo CRUD, lazy views/map, backup download, bounded cache, rejected incomplete updates, and repaired update waits for unsaved tab closure.`)
   } finally {
