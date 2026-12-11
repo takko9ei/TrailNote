@@ -12,6 +12,21 @@ const offlinePublicFiles = [
   'trailnote.webmanifest',
 ]
 
+const contentSecurityPolicy = [
+  "default-src 'self'",
+  "script-src 'self'",
+  "style-src 'self'",
+  "style-src-attr 'unsafe-inline'",
+  "img-src 'self' blob:",
+  "font-src 'self'",
+  "connect-src 'self'",
+  "worker-src 'self'",
+  "manifest-src 'self'",
+  "object-src 'none'",
+  "base-uri 'self'",
+  "form-action 'self'",
+].join('; ')
+
 function sha256(value) {
   return createHash('sha256').update(value).digest('base64')
 }
@@ -23,7 +38,14 @@ function trailnoteOffline() {
     apply: 'build',
     transformIndexHtml: {
       order: 'post',
-      handler: () => [{ tag: 'link', attrs: { rel: 'manifest', href: './trailnote.webmanifest' }, injectTo: 'head' }],
+      handler: () => [
+        {
+          tag: 'meta',
+          attrs: { 'http-equiv': 'Content-Security-Policy', content: contentSecurityPolicy },
+          injectTo: 'head-prepend',
+        },
+        { tag: 'link', attrs: { rel: 'manifest', href: './trailnote.webmanifest' }, injectTo: 'head' },
+      ],
     },
     generateBundle: {
       order: 'post',
